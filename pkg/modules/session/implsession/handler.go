@@ -18,8 +18,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// browserIDCookieName names the cookie that ties an OIDC login to the browser that started it.
-const browserIDCookieName = "signoz_oidc_browser"
+// browserIDCookieName names the cookie that ties an OIDC or SAML login to the browser that started it.
+const browserIDCookieName = "signoz_login_browser"
 
 type handler struct {
 	module       session.Module
@@ -58,7 +58,7 @@ func (handler *handler) GetSessionContext(rw http.ResponseWriter, req *http.Requ
 		return
 	}
 
-	if sessionContext.HasCallbackAuthN(authtypes.AuthNProviderOIDC) {
+	if sessionContext.HasCallbackAuthN(authtypes.AuthNProviderOIDC) || sessionContext.HasCallbackAuthN(authtypes.AuthNProviderSAML) {
 		http.SetCookie(rw, handler.newBrowserIDCookie(browserID, req.TLS != nil || siteURL.Scheme == "https"))
 		// The login URLs work once.
 		rw.Header().Set("Cache-Control", "no-store")
@@ -105,13 +105,22 @@ func (handler *handler) CreateSessionBySAMLCallback(rw http.ResponseWriter, req 
 	ctx, cancel := context.WithTimeout(req.Context(), 15*time.Second)
 	defer cancel()
 
-	err := req.ParseForm()
-	if err != nil {
-		render.Error(rw, err)
+	req.Body = http.MaxBytesReader(rw, req.Body, maxSAMLFormBytes)
+	if err := req.ParseForm(); err != nil {
+		err = errors.New(errors.TypeInvalidInput, errors.CodeInvalidInput, "failed to read the SAML response").WithAdditional(err.Error())
+		http.Redirect(rw, req, handler.getRedirectURLFromErr(err), http.StatusSeeOther)
 		return
 	}
 
-	redirectURL, err := handler.module.CreateCallbackAuthNSession(ctx, authtypes.AuthNProviderSAML, req.Form)
+	browserID := handler.getBrowserID(req)
+	if browserID == "" && !req.PostForm.Has(samlResubmittedField) {
+		writeSAMLResubmitPage(rw, req.PostForm)
+		return
+	}
+
+	ctx = authtypes.NewContextWithBrowserID(ctx, browserID)
+
+	redirectURL, err := handler.module.CreateCallbackAuthNSession(ctx, authtypes.AuthNProviderSAML, req.PostForm)
 	if err != nil {
 		http.Redirect(rw, req, handler.getRedirectURLFromErr(err), http.StatusSeeOther)
 		return
@@ -197,7 +206,8 @@ func (handler *handler) newBrowserIDCookie(browserID string, secure bool) *http.
 		MaxAge:   int(authtypes.LoginAttemptTTL.Seconds()),
 		HttpOnly: true,
 		Secure:   secure,
-		// Lax, not Strict: the callback is a navigation that comes from the site of the provider.
+		// Lax, not Strict: the callback is a navigation that comes from the site of the provider. For the POST
+		// of SAML see writeSAMLResubmitPage.
 		SameSite: http.SameSiteLaxMode,
 	}
 }

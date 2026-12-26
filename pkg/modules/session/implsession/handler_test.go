@@ -2,9 +2,12 @@ package implsession
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,6 +25,9 @@ type fakeModule struct {
 	session.Module
 	provider  authtypes.AuthNProvider
 	browserID string
+
+	// callbackValues are the values of the last callback.
+	callbackValues url.Values
 }
 
 func (module *fakeModule) GetSessionContext(ctx context.Context, _ valuer.Email, _ *url.URL) (*authtypes.SessionContext, error) {
@@ -31,7 +37,9 @@ func (module *fakeModule) GetSessionContext(ctx context.Context, _ valuer.Email,
 	return authtypes.NewSessionContext().AddOrgContext(orgContext), nil
 }
 
-func (module *fakeModule) CreateCallbackAuthNSession(ctx context.Context, _ authtypes.AuthNProvider, _ url.Values) (string, error) {
+func (module *fakeModule) CreateCallbackAuthNSession(ctx context.Context, _ authtypes.AuthNProvider, values url.Values) (string, error) {
+	module.callbackValues = values
+
 	browserID, err := authtypes.BrowserIDFromContext(ctx)
 	if err != nil {
 		return "", errors.New(errors.TypeInvalidInput, authtypes.ErrCodeInvalidState, "no browser id")
@@ -83,7 +91,16 @@ func TestGetSessionContextSetsBrowserIDCookie(t *testing.T) {
 	assert.NotEqual(t, "chosen", response.Cookies()[0].Value)
 }
 
-func TestGetSessionContextWithoutOIDCSetsNoCookie(t *testing.T) {
+func TestGetSessionContextSetsBrowserIDCookieForSAML(t *testing.T) {
+	module := &fakeModule{provider: authtypes.AuthNProviderSAML}
+	response := getSessionContext(t, module, "https://signoz.example.com/login")
+
+	require.Len(t, response.Cookies(), 1)
+	assert.Equal(t, module.browserID, response.Cookies()[0].Value)
+	assert.Equal(t, http.SameSiteLaxMode, response.Cookies()[0].SameSite)
+}
+
+func TestGetSessionContextWithoutBrowserIDSetsNoCookie(t *testing.T) {
 	response := getSessionContext(t, &fakeModule{provider: authtypes.AuthNProviderGoogle}, "https://signoz.example.com/login")
 	assert.Empty(t, response.Cookies())
 }
@@ -105,4 +122,78 @@ func TestCreateSessionByOIDCCallback(t *testing.T) {
 	handler.CreateSessionByOIDCCallback(rw, httptest.NewRequest(http.MethodGet, "/api/v1/complete/oidc?state=state&code=code", nil))
 	assert.Equal(t, http.StatusSeeOther, rw.Code)
 	assert.Contains(t, rw.Header().Get("Location"), "/signoz/login?callbackauthnerr=true")
+}
+
+func postSAMLCallback(module session.Module, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/complete/saml?RelayState=query", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
+	}
+
+	rw := httptest.NewRecorder()
+	NewHandler(module, global.Config{ExternalURL: &url.URL{Path: "/signoz"}}).CreateSessionBySAMLCallback(rw, req)
+
+	return rw
+}
+
+func TestCreateSessionBySAMLCallback(t *testing.T) {
+	form := url.Values{"RelayState": {"state"}, "SAMLResponse": {"cmVzcG9uc2U="}}
+	resubmittedForm := url.Values{"RelayState": {"state"}, "SAMLResponse": {"cmVzcG9uc2U="}, samlResubmittedField: {"true"}}
+	browserID := authtypes.NewBrowserID()
+	cookie := &http.Cookie{Name: browserIDCookieName, Value: browserID}
+
+	t.Run("WithCookie", func(t *testing.T) {
+		module := &fakeModule{}
+		rw := postSAMLCallback(module, form.Encode(), cookie)
+
+		assert.Equal(t, http.StatusSeeOther, rw.Code)
+		assert.Equal(t, "https://signoz.example.com/signoz", rw.Header().Get("Location"))
+		assert.Equal(t, browserID, module.browserID)
+		assert.Equal(t, form, module.callbackValues, "the query must not be used")
+	})
+
+	t.Run("CrossSite_CookieArrivesWithSecondPost", func(t *testing.T) {
+		module := &fakeModule{}
+		rw := postSAMLCallback(module, form.Encode())
+
+		require.Equal(t, http.StatusOK, rw.Code)
+		assert.Nil(t, module.callbackValues)
+		assert.Equal(t, "no-store", rw.Header().Get("Cache-Control"))
+		assert.Contains(t, rw.Header().Get("Content-Security-Policy"), "default-src 'none'")
+
+		resubmitted := url.Values{}
+		for _, input := range regexp.MustCompile(`<input type="hidden" name="([^"]*)" value="([^"]*)">`).FindAllStringSubmatch(rw.Body.String(), -1) {
+			resubmitted.Set(input[1], html.UnescapeString(input[2]))
+		}
+		assert.Equal(t, resubmittedForm, resubmitted)
+
+		rw = postSAMLCallback(module, resubmitted.Encode(), cookie)
+		assert.Equal(t, "https://signoz.example.com/signoz", rw.Header().Get("Location"))
+		assert.Equal(t, browserID, module.browserID)
+	})
+
+	t.Run("NoCookieAfterResubmit", func(t *testing.T) {
+		rw := postSAMLCallback(&fakeModule{}, resubmittedForm.Encode())
+
+		assert.Equal(t, http.StatusSeeOther, rw.Code)
+		assert.Contains(t, rw.Header().Get("Location"), "/signoz/login?callbackauthnerr=true")
+	})
+
+	t.Run("ResubmitPageEscapesValues", func(t *testing.T) {
+		rw := postSAMLCallback(&fakeModule{}, url.Values{"RelayState": {`"><script>alert(1)</script>`}, "SAMLResponse": {`"><img src=x>`}}.Encode())
+
+		require.Equal(t, http.StatusOK, rw.Code)
+		assert.NotContains(t, rw.Body.String(), "<script>alert")
+		assert.NotContains(t, rw.Body.String(), "<img")
+	})
+
+	t.Run("TooLarge", func(t *testing.T) {
+		module := &fakeModule{}
+		rw := postSAMLCallback(module, "SAMLResponse="+strings.Repeat("A", maxSAMLFormBytes), cookie)
+
+		assert.Equal(t, http.StatusSeeOther, rw.Code)
+		assert.Contains(t, rw.Header().Get("Location"), "/signoz/login?callbackauthnerr=true")
+		assert.Nil(t, module.callbackValues)
+	})
 }
