@@ -35,11 +35,7 @@ if [ ${#packages[@]} -eq 0 ]; then
   exit 1
 fi
 
-flamegraph() { # <profile> <sample-index> <title> <colors> <output.svg>
-  go tool pprof -sample_index="$2" -raw "$1" 2>/dev/null |
-    "$FLAMEGRAPH_DIR/stackcollapse-go.pl" |
-    "$FLAMEGRAPH_DIR/flamegraph.pl" --title "$3" --colors "$4" --width 1600 > "$5"
-}
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 : > "$out/bench.txt"
 for pkg in "${packages[@]}"; do
@@ -55,8 +51,8 @@ for pkg in "${packages[@]}"; do
     go tool pprof -top -nodecount=20 "$out/$name.cpu.pprof" > "$out/$name.cpu.top.txt" 2>/dev/null
     go tool pprof -top -nodecount=20 -sample_index=alloc_space "$out/$name.mem.pprof" > "$out/$name.mem.top.txt" 2>/dev/null
     if [ -n "${FLAMEGRAPH_DIR:-}" ]; then
-      flamegraph "$out/$name.cpu.pprof" cpu "CPU: $name" hot "$out/$name.cpu.svg"
-      flamegraph "$out/$name.mem.pprof" alloc_space "Allocated bytes: $name" mem "$out/$name.mem.svg"
+      profile_flamegraph "$out/$name.cpu.pprof" cpu "CPU: $name" hot "$out/$name.cpu.svg"
+      profile_flamegraph "$out/$name.mem.pprof" alloc_space "Allocated bytes: $name" mem "$out/$name.mem.svg"
     fi
     rm -f "$out/$name.test"
   fi
