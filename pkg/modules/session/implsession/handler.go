@@ -77,7 +77,7 @@ func (handler *handler) CreateSessionByEmailPassword(rw http.ResponseWriter, req
 		return
 	}
 
-	token, err := handler.module.CreatePasswordAuthNSession(ctx, authtypes.AuthNProviderEmailPassword, body.Email, body.Password, body.OrgID)
+	token, err := handler.module.CreatePasswordAuthNSession(ctx, authtypes.AuthNProviderEmailPassword, body.Email, body.Password, body.OrgID, body.Code)
 	if err != nil {
 		render.Error(rw, err)
 		return

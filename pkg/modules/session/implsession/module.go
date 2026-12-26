@@ -19,6 +19,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/modules/authdomain"
 	"github.com/SigNoz/signoz/pkg/modules/organization"
 	"github.com/SigNoz/signoz/pkg/modules/session"
+	"github.com/SigNoz/signoz/pkg/modules/totp"
 	"github.com/SigNoz/signoz/pkg/modules/user"
 	"github.com/SigNoz/signoz/pkg/tokenizer"
 	"github.com/SigNoz/signoz/pkg/types"
@@ -43,9 +44,10 @@ type module struct {
 	authClient   authclient.Module
 	cache        cache.Cache
 	globalConfig global.Config
+	totp         totp.Module
 }
 
-func NewModule(providerSettings factory.ProviderSettings, authNs map[authtypes.AuthNProvider]authn.AuthN, userSetter user.Setter, userGetter user.Getter, authDomain authdomain.Module, tokenizer tokenizer.Tokenizer, orgGetter organization.Getter, authz authz.AuthZ, authClient authclient.Module, cache cache.Cache, globalConfig global.Config) session.Module {
+func NewModule(providerSettings factory.ProviderSettings, authNs map[authtypes.AuthNProvider]authn.AuthN, userSetter user.Setter, userGetter user.Getter, authDomain authdomain.Module, tokenizer tokenizer.Tokenizer, orgGetter organization.Getter, authz authz.AuthZ, authClient authclient.Module, cache cache.Cache, globalConfig global.Config, totp totp.Module) session.Module {
 	return &module{
 		settings:     factory.NewScopedProviderSettings(providerSettings, "github.com/SigNoz/signoz/pkg/modules/session/implsession"),
 		authNs:       authNs,
@@ -58,6 +60,7 @@ func NewModule(providerSettings factory.ProviderSettings, authNs map[authtypes.A
 		authClient:   authClient,
 		cache:        cache,
 		globalConfig: globalConfig,
+		totp:         totp,
 	}
 }
 
@@ -129,7 +132,7 @@ func (module *module) GetSessionContext(ctx context.Context, email valuer.Email,
 	return context, nil
 }
 
-func (module *module) CreatePasswordAuthNSession(ctx context.Context, authNProvider authtypes.AuthNProvider, email valuer.Email, password string, orgID valuer.UUID) (*authtypes.Token, error) {
+func (module *module) CreatePasswordAuthNSession(ctx context.Context, authNProvider authtypes.AuthNProvider, email valuer.Email, password string, orgID valuer.UUID, code string) (*authtypes.Token, error) {
 	passwordAuthN, err := getProvider[authn.PasswordAuthN](authNProvider, module.authNs)
 	if err != nil {
 		return nil, err
@@ -137,6 +140,10 @@ func (module *module) CreatePasswordAuthNSession(ctx context.Context, authNProvi
 
 	identity, err := passwordAuthN.Authenticate(ctx, email.String(), password, orgID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := module.totp.Authenticate(ctx, identity.UserID, code); err != nil {
 		return nil, err
 	}
 

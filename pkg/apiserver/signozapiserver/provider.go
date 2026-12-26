@@ -38,6 +38,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/modules/serviceaccount"
 	"github.com/SigNoz/signoz/pkg/modules/session"
 	"github.com/SigNoz/signoz/pkg/modules/spanmapper"
+	"github.com/SigNoz/signoz/pkg/modules/totp"
 	"github.com/SigNoz/signoz/pkg/modules/tracedetail"
 	"github.com/SigNoz/signoz/pkg/modules/user"
 	"github.com/SigNoz/signoz/pkg/prometheus"
@@ -67,6 +68,7 @@ type provider struct {
 	sessionHandler             session.Handler
 	authDomainHandler          authdomain.Handler
 	authDomainModule           authdomain.Module
+	totpHandler                totp.Handler
 	authClientHandler          authclient.Handler
 	preferenceHandler          preference.Handler
 	globalHandler              global.Handler
@@ -116,6 +118,7 @@ func NewFactory(
 	sessionHandler session.Handler,
 	authDomainHandler authdomain.Handler,
 	authDomainModule authdomain.Module,
+	totpHandler totp.Handler,
 	authClientHandler authclient.Handler,
 	preferenceHandler preference.Handler,
 	globalHandler global.Handler,
@@ -174,6 +177,7 @@ func NewFactory(
 			sessionHandler,
 			authDomainHandler,
 			authDomainModule,
+			totpHandler,
 			authClientHandler,
 			preferenceHandler,
 			globalHandler,
@@ -234,6 +238,7 @@ func newProvider(
 	sessionHandler session.Handler,
 	authDomainHandler authdomain.Handler,
 	authDomainModule authdomain.Module,
+	totpHandler totp.Handler,
 	authClientHandler authclient.Handler,
 	preferenceHandler preference.Handler,
 	globalHandler global.Handler,
@@ -294,6 +299,7 @@ func newProvider(
 		sessionHandler:             sessionHandler,
 		authDomainHandler:          authDomainHandler,
 		authDomainModule:           authDomainModule,
+		totpHandler:                totpHandler,
 		authClientHandler:          authClientHandler,
 		preferenceHandler:          preferenceHandler,
 		globalHandler:              globalHandler,
@@ -414,6 +420,10 @@ func (provider *provider) AddToRouter(router *mux.Router) error {
 	}
 
 	if err := provider.addSessionRoutes(router); err != nil {
+		return err
+	}
+
+	if err := provider.addTOTPRoutes(router); err != nil {
 		return err
 	}
 
