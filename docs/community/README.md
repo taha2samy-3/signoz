@@ -49,6 +49,8 @@ git rm -rq --ignore-unmatch ee cmd/enterprise   # deleted here, changed upstream
 
 Also delete any upstream workflow that comes back under `.github/workflows`, set `UPSTREAM_BASE` in both `community-*.yaml` workflows to the commit of the new tag, and open a pull request into `community-plus`.
 
+Database migrations of this fork are numbered from `9001`. The number identifies a migration: with a number that upstream also uses, one of the two would never run.
+
 Do not push upstream `v*` tags to this repository.
 
 ## Publishing a release
