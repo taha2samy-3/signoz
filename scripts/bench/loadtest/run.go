@@ -39,6 +39,8 @@ type result struct {
 	PerSec   float64        `json:"perSecond"`
 	Bytes    int            `json:"responseBytes"`
 	Empty    bool           `json:"empty"`
+	// AllocBytes is the memory the server allocated per request.
+	AllocBytes float64 `json:"allocBytes,omitempty"`
 	// Hash identifies the data in the response, without order and timing.
 	Hash string `json:"hash"`
 }
@@ -47,6 +49,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	target := fs.String("target", "http://127.0.0.1:8080", "SigNoz server")
 	manifestPath := fs.String("manifest", "manifest.json", "file written by the seed command")
+	pprof := fs.String("pprof", "http://127.0.0.1:6060", "pprof address of the server, to measure the memory per request")
 	duration := fs.Duration("duration", 4*time.Second, "time per scenario")
 	concurrency := fs.Int("concurrency", 4, "number of parallel requests")
 	out := fs.String("out", "result.json", "file to write the results to")
@@ -90,7 +93,13 @@ func run(args []string) error {
 
 	results := map[string]result{}
 	for _, s := range all {
+		before, beforeErr := totalAlloc(*pprof)
 		r := c.measure(s, *duration, *concurrency)
+		after, afterErr := totalAlloc(*pprof)
+		if err := errors.Join(beforeErr, afterErr); err != nil {
+			return err
+		}
+		r.AllocBytes = float64(after-before) / float64(max(r.Requests, 1))
 		results[s.name] = r
 		fmt.Printf("%-34s n=%-6d p50=%8.1fms p95=%8.1fms p99=%8.1fms errors=%d empty=%t\n", s.name, r.Requests, r.P50, r.P95, r.P99, total(r.Errors), r.Empty)
 	}
@@ -114,14 +123,18 @@ func scenarios(m manifest) []scenario {
 	}
 	aggregation := func(expression string) []any { return []any{map[string]any{"expression": expression}} }
 
-	query := func(name, requestType string, cached bool, spec map[string]any) scenario {
-		spec["name"] = "A"
+	query := func(name, requestType string, cached bool, specs ...map[string]any) scenario {
+		queries := make([]any, len(specs))
+		for i, spec := range specs {
+			spec["name"] = string(rune('A' + i))
+			queries[i] = map[string]any{"type": "builder_query", "spec": spec}
+		}
 		return scenario{name, http.MethodPost, "/api/v5/query_range", map[string]any{
 			"schemaVersion":  "v1",
 			"start":          m.StartMs,
 			"end":            m.EndMs,
 			"requestType":    requestType,
-			"compositeQuery": map[string]any{"queries": []any{map[string]any{"type": "builder_query", "spec": spec}}},
+			"compositeQuery": map[string]any{"queries": queries},
 			"formatOptions":  map[string]any{"formatTableResultForUI": false, "fillGaps": false},
 			"noCache":        !cached,
 		}}
@@ -135,6 +148,7 @@ func scenarios(m manifest) []scenario {
 
 	return []scenario{
 		query("logs: newest 100", "raw", false, map[string]any{"signal": "logs", "limit": 100, "order": newest}),
+		query("logs: newest 1000", "raw", false, map[string]any{"signal": "logs", "limit": 1000, "order": newest}),
 		query("logs: attribute filter", "raw", false, map[string]any{"signal": "logs", "limit": 100, "order": newest,
 			"filter": filter("service.name = 'payment' AND severity_text = 'ERROR'")}),
 		query("logs: text search", "raw", false, map[string]any{"signal": "logs", "limit": 100, "order": newest,
@@ -144,6 +158,8 @@ func scenarios(m manifest) []scenario {
 		query("logs: count over time by service", "time_series", false, map[string]any{"signal": "logs", "stepInterval": 60,
 			"aggregations": aggregation("count()"), "groupBy": []any{service}}),
 		query("logs: count over time, cached", "time_series", true, map[string]any{"signal": "logs", "stepInterval": 60,
+			"aggregations": aggregation("count()"), "groupBy": []any{service}}),
+		query("logs: count every 5 seconds", "time_series", false, map[string]any{"signal": "logs", "stepInterval": 5,
 			"aggregations": aggregation("count()"), "groupBy": []any{service}}),
 		query("logs: top 100 users", "scalar", false, map[string]any{"signal": "logs", "limit": 100,
 			"aggregations": aggregation("count()"), "groupBy": []any{field("user.id", "attribute", "string")}}),
@@ -165,6 +181,11 @@ func scenarios(m manifest) []scenario {
 			"aggregations": []any{requestRate}}),
 		query("metrics: request rate, cached", "time_series", true, map[string]any{"signal": "metrics", "stepInterval": 60, "groupBy": []any{field("http.route", "attribute", "string")},
 			"aggregations": []any{requestRate}}),
+		query("dashboards: panel with 4 queries", "time_series", false,
+			map[string]any{"signal": "metrics", "stepInterval": 60, "groupBy": []any{field("http.route", "attribute", "string")}, "aggregations": []any{requestRate}},
+			map[string]any{"signal": "logs", "stepInterval": 60, "aggregations": aggregation("count()"), "groupBy": []any{service}},
+			map[string]any{"signal": "traces", "stepInterval": 60, "aggregations": aggregation("count()"), "groupBy": []any{service}},
+			map[string]any{"signal": "traces", "stepInterval": 60, "aggregations": aggregation("p99(duration_nano)"), "groupBy": []any{service}}),
 		get("metrics: list names", "/api/v2/metrics", url.Values{"start": {start}, "end": {end}, "limit": {"100"}}),
 
 		get("fields: log field names", "/api/v1/fields/keys", url.Values{"signal": {"logs"}, "limit": {"100"}}),
@@ -292,6 +313,25 @@ func (c *client) measure(s scenario, duration time.Duration, concurrency int) re
 		r.Hash, r.Empty = fingerprint(sample)
 	}
 	return r
+}
+
+// totalAlloc returns how many bytes the server has allocated since it started.
+func totalAlloc(pprof string) (uint64, error) {
+	response, err := http.Get(pprof + "/debug/pprof/allocs?debug=1")
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	text, err := io.ReadAll(response.Body)
+	if err != nil {
+		return 0, err
+	}
+	_, rest, found := bytes.Cut(text, []byte("\n# TotalAlloc = "))
+	if !found {
+		return 0, fmt.Errorf("no TotalAlloc in the memory profile, status %d", response.StatusCode)
+	}
+	number, _, _ := bytes.Cut(rest, []byte("\n"))
+	return strconv.ParseUint(string(number), 10, 64)
 }
 
 func reason(err error) string {

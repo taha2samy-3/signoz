@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"io"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
@@ -134,4 +135,20 @@ func TestSeededLogs(t *testing.T) {
 		}
 	}
 	assert.Len(t, seen, 12000)
+}
+
+func TestTotalAlloc(t *testing.T) {
+	body := "heap profile: 1: 2 [3: 4] @ heap/1048576\n# runtime.MemStats\n# Alloc = 5\n# TotalAlloc = 123456\n# Sys = 7\n"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }))
+	defer server.Close()
+
+	got, err := totalAlloc(server.URL)
+	if err != nil || got != 123456 {
+		t.Fatalf("got %d, %v", got, err)
+	}
+
+	body = "404 page not found"
+	if _, err := totalAlloc(server.URL); err == nil {
+		t.Fatal("expected an error")
+	}
 }

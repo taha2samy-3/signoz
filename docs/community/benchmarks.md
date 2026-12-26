@@ -6,11 +6,16 @@ The `community-bench` workflow answers three questions about a change: is it slo
 
 | Job | What it does | What it finds |
 |---|---|---|
-| `system` | Sends about 200,000 spans, 500,000 logs and the metrics of 200 pods through the OpenTelemetry collector into ClickHouse. Then the old and the new server take turns answering the 21 kinds of requests that the main pages send | Slow requests, failed requests, wrong data, memory use, goroutine leaks, slow ClickHouse queries, lost telemetry |
+| `system` | Sends about 200,000 spans, 500,000 logs and the metrics of 200 pods through the OpenTelemetry collector into ClickHouse. Then the old and the new server take turns answering the 24 kinds of requests that the main pages send | Slow requests, failed requests, wrong data, memory use, goroutine leaks, slow ClickHouse queries, lost telemetry |
 | `frontend` | Builds the old and the new interface, and opens 9 pages in Chromium against a server with data | Bundle growth, slow pages, a blocked browser, uncaught exceptions, failed requests |
 | `micro` | Runs the Go benchmarks of both versions and compares them with [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) | Slower functions, more allocations |
 
-The baseline is the target branch for a pull request, and the upstream release otherwise.
+Both versions run on the same machine, with the same data, and take turns:
+
+| Run | Before | Now | Where to read it |
+|---|---|---|---|
+| Pull request | The target branch as it is today | The pull request | Comment on the pull request |
+| Push to `community-plus` | The original SigNoz release | Everything this fork changed so far | [Report page](https://github.com/taha2samy-3/signoz/blob/bench-results/community-plus/README.md) |
 
 ## When the check fails
 
@@ -77,7 +82,7 @@ The default address is `0.0.0.0:6060` and the endpoint has no login. Do not expo
 
 - **A request**: add it to `scenarios` in `scripts/bench/loadtest/run.go`.
 - **A page**: add it to `PAGES` in `scripts/bench/frontend/pages.mjs`.
-- **A Go benchmark**: any `Benchmark` function is picked up.
+- **A Go benchmark**: any `Benchmark` function is picked up. Put it in a new `*_bench_test.go` file, and it also runs on the baseline when it compiles there, so that the comment can compare both.
 
 ## What is not covered
 
