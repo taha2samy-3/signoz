@@ -190,6 +190,9 @@ function createBaseSpec(
 			requestType === 'raw' || requestType === 'trace'
 				? queryData.offset
 				: undefined,
+		...(requestType === 'raw' && queryData.cursor
+			? { cursor: queryData.cursor }
+			: {}),
 		order:
 			queryData.orderBy?.length > 0
 				? queryData.orderBy.map((order: any): OrderBy => ({

@@ -102,6 +102,7 @@ export const getQueryByPanelType = (
 	params: {
 		page?: number;
 		pageSize?: number;
+		cursor?: string;
 		filters?: TagFilter;
 		filter?: Filter;
 		activeLogId?: string | null;
@@ -122,6 +123,7 @@ export const getQueryByPanelType = (
 		const paginateData = getPaginationQueryDataV2({
 			page: params.page ?? 1,
 			pageSize: params.pageSize ?? 10,
+			cursor: params.cursor,
 		});
 
 		let updatedFilters = params.filters;
@@ -197,13 +199,16 @@ export const getExportQueryData = (
 			return null;
 		}
 
+		const { cursor: _cursor, ...exportableQuery } = listQuery;
+
 		return {
 			...query,
 			builder: {
 				...query.builder,
 				queryData: [
 					{
-						...listQuery,
+						...exportableQuery,
+						offset: 0,
 						orderBy: [
 							{
 								columnName: 'timestamp',
