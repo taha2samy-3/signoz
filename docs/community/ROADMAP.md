@@ -54,19 +54,26 @@ Not included:
 | Two-factor codes (TOTP) for password login | M | [#13754](https://github.com/SigNoz/signoz/issues/13754) |
 | SAML 2.0 | M | Paid upstream |
 
-## Phase 2: Interface improvements
+## Phase 2: Interface improvements: done
 
 Checked against the code in this branch. Requests that upstream has already solved, such as moving between logs with the arrow keys and copying a link to a log, are left out.
 
-| Item | Size | Source |
-|---|---|---|
-| Page titles that name the service, metric or saved view, so browser tabs can be told apart | S | [#11640](https://github.com/SigNoz/signoz/issues/11640), 11 👍 |
-| Logs: scrolling with a relative time range can show newer logs on the next page, and duplicate or skip rows | M | [#13776](https://github.com/SigNoz/signoz/issues/13776) |
-| Logs: add a field as a column from the log details | S | [#9473](https://github.com/SigNoz/signoz/issues/9473) |
-| Logs: pin important fields to the top of the log details | S | [#6146](https://github.com/SigNoz/signoz/issues/6146) |
-| Logs: details of very long messages waste space, and may fail to open | S | [#3302](https://github.com/SigNoz/signoz/issues/3302), [#8523](https://github.com/SigNoz/signoz/issues/8523); reproduce first |
-| Live logs: the details panel closes when new logs arrive | S | [#6476](https://github.com/SigNoz/signoz/issues/6476); reproduce first |
-| Allow step intervals under 60 seconds for short time ranges | M | [#7248](https://github.com/SigNoz/signoz/issues/7248), 10 👍 |
+| Item | Size | Source | Status |
+|---|---|---|---|
+| Page titles that name the service, metric, dashboard, alert or saved view, so browser tabs can be told apart | S | [#11640](https://github.com/SigNoz/signoz/issues/11640), 11 👍 | Done |
+| Logs: scrolling with a relative time range can show newer logs on the next page, and duplicate or skip rows | M | [#13776](https://github.com/SigNoz/signoz/issues/13776) | Done: each page continues from the last row of the page before it |
+| Logs: add a field as a column from the log details | S | [#9473](https://github.com/SigNoz/signoz/issues/9473) | Done |
+| Logs: pin important fields to the top of the log details | S | [#6146](https://github.com/SigNoz/signoz/issues/6146) | Done: pins are kept in the browser |
+| Logs: details of very long messages waste space, and may fail to open | S | [#3302](https://github.com/SigNoz/signoz/issues/3302), [#8523](https://github.com/SigNoz/signoz/issues/8523) | Done: long values are folded |
+| Live logs: the details panel closes when new logs arrive | S | [#6476](https://github.com/SigNoz/signoz/issues/6476) | Not reproducible: the panel stays open. A test keeps it so |
+| Allow step intervals under 60 seconds for short time ranges | M | [#7248](https://github.com/SigNoz/signoz/issues/7248), 10 👍 | Done for metrics, for ranges up to 5 hours, and never below the interval at which the metric is sent |
+
+Also done: the explorer controls stay inside narrow windows, a shared log link applies to the whole filter, and the field actions show on keyboard focus.
+
+Not included:
+
+- Dashboard list panels, Kubernetes events and the audit log page still page by offset, because they have page buttons.
+- The automatic step stays at 60 seconds. PromQL queries have no lower limit.
 
 ## Phase 3: Features that are paid upstream
 
