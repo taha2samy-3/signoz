@@ -1,0 +1,67 @@
+# Storage and ingestion for the load benchmark. The SigNoz server itself runs
+# on the host, so that two versions can take turns on the same data.
+name: signoz-bench
+
+services:
+  zookeeper:
+    image: signoz/zookeeper:3.7.1
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+    healthcheck:
+      test: [CMD-SHELL, "curl -s -m 2 http://localhost:8080/commands/ruok | grep error | grep null"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:-25.12.5}
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    volumes:
+      - ../../../.devenv/docker/clickhouse/fs/etc/clickhouse-server/config.d/config.xml:/etc/clickhouse-server/config.d/config.xml:ro
+      - ../../../.devenv/docker/clickhouse/fs/etc/clickhouse-server/users.d/users.xml:/etc/clickhouse-server/users.d/users.xml:ro
+      # Files are merged in alphabetical order, so these come last.
+      - ./clickhouse-config.xml:/etc/clickhouse-server/config.d/zz-bench.xml:ro
+      - ./clickhouse-users.xml:/etc/clickhouse-server/users.d/zz-bench.xml:ro
+    cap_add: [SYS_PTRACE, SYS_NICE]
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: [CMD, wget, --spider, -q, "http://127.0.0.1:8123/ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+
+  migrator:
+    image: signoz/signoz-otel-collector:${COLLECTOR_VERSION:-v0.144.17}
+    environment: &collector-env
+      SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_DSN: tcp://clickhouse:9000
+      SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_CLUSTER: cluster
+      SIGNOZ_OTEL_COLLECTOR_CLICKHOUSE_REPLICATION: "true"
+      SIGNOZ_OTEL_COLLECTOR_TIMEOUT: 10m
+      LOW_CARDINAL_EXCEPTION_GROUPING: "false"
+    entrypoint: [/bin/sh]
+    command:
+      - -c
+      - /signoz-otel-collector migrate bootstrap && /signoz-otel-collector migrate sync up && /signoz-otel-collector migrate async up
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  collector:
+    image: signoz/signoz-otel-collector:${COLLECTOR_VERSION:-v0.144.17}
+    environment: *collector-env
+    entrypoint: [/bin/sh]
+    command: [-c, "/signoz-otel-collector --config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:13133:13133"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully

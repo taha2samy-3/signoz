@@ -14,8 +14,7 @@ How the list was made (December 2026):
 |---|---|---|
 | Fork from `v0.157.2` without enterprise code | S | Done |
 | CI that needs no secrets | S | Done |
-| Go benchmarks with flame graphs | S | Done |
-| Load benchmark: start the server and ClickHouse, send generated logs and traces, run typical queries, then collect server profiles and the slowest ClickHouse queries | M | Planned |
+| [Benchmarks and flame graphs](benchmarks.md) for the server under load, ClickHouse, the frontend and Go functions, reported on every pull request | M | Done |
 | Publish a Docker image to GitHub Container Registry, under a name other than SigNoz | S | Planned |
 
 ## Phase 1: Login
