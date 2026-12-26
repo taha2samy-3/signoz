@@ -2,6 +2,7 @@
 
 This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is not affiliated with or supported by SigNoz Inc. It adds features to the MIT-licensed Community Edition, starting with generic OpenID Connect login.
 
+- [Install and upgrade](install.md): one Compose file for a new installation, or a new image for an existing one
 - [Login with OpenID Connect](oidc.md): setup for Keycloak, Authentik and Microsoft Entra ID
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
@@ -28,6 +29,7 @@ Upstream licenses everything under `ee/` and `cmd/enterprise/` under the [SigNoz
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `community-ci` | every push and pull request | License guard, Go build, vet and tests, generated files, frontend types, lint, format and tests, Docker image build |
+| `community-release` | version tags, and pull requests that change the installation | Builds the server for amd64 and arm64 and tests it as a complete stack. For a tag, publishes the image and a GitHub release |
 | `community-integration` | every pull request | Python integration tests of login and a few other suites, against a server built from `cmd/community` |
 | `community-bench` | every push and pull request that changes code | Compares performance with a baseline, and reports it as a comment with flame graphs |
 
@@ -47,3 +49,11 @@ git rm -rq --ignore-unmatch ee cmd/enterprise   # deleted here, changed upstream
 Also delete any upstream workflow that comes back under `.github/workflows`, set `UPSTREAM_BASE` in both `community-*.yaml` workflows to the commit of the new tag, and open a pull request into `community-plus`.
 
 Do not push upstream `v*` tags to this repository.
+
+## Publishing a release
+
+Versions are named after the upstream version they are based on: `v0.157.2-plus.1`, `v0.157.2-plus.2`, and so on.
+
+1. Add `docs/community/releases/<version>.md` with the release notes, and merge it.
+2. Wait until `community-ci` has passed on `community-plus`.
+3. Push the tag: `git tag <version> origin/community-plus && git push origin <version>`.

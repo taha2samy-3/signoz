@@ -21,6 +21,12 @@ describe('checkVersionState', () => {
 		expect(checkVersionState('v0.76.2-rc.1', '0.76.2')).toBe(true);
 	});
 
+	it('compares the releases of this fork in full', () => {
+		expect(checkVersionState('v0.157.2-plus.1', 'v0.157.2-plus.1')).toBe(true);
+		expect(checkVersionState('v0.157.2-plus.1', 'v0.157.2-plus.2')).toBe(false);
+		expect(checkVersionState('v0.157.2', 'v0.157.2-plus.1')).toBe(false);
+	});
+
 	it('returns false for different versions regardless of prefix', () => {
 		expect(checkVersionState('v0.76.1', '0.76.2')).toBe(false);
 		expect(checkVersionState('0.76.1', 'v0.76.2')).toBe(false);
