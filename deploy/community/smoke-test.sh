@@ -13,7 +13,8 @@ trap '[ $? = 0 ] || { "${compose[@]}" ps -a; "${compose[@]}" logs --tail 60; }' 
 post() { curl -fsS -H 'Content-Type: application/json' "$@"; }
 
 echo "--- web interface and version"
-curl -fsS "$url/" | grep -qi '<!doctype html'
+page=$(curl -fsS "$url/")
+grep -qi '<!doctype html' <<<"$page"
 version=$(curl -fsS "$url/api/v1/version" | jq -r .version)
 echo "$version"
 [ -z "${EXPECTED_VERSION:-}" ] || [ "$version" = "$EXPECTED_VERSION" ]
