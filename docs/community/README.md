@@ -4,6 +4,7 @@ This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is 
 
 - [Install and upgrade](install.md): one Compose file for a new installation, or a new image for an existing one
 - [Login with OpenID Connect](oidc.md): setup for Keycloak, Authentik and Microsoft Entra ID
+- [Two-factor codes](totp.md): a second step for password login
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
 
