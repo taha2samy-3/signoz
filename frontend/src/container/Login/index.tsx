@@ -39,9 +39,11 @@ type FormValues = {
 	password: string;
 	orgId: string;
 	url: string;
+	code: string;
 };
 
 const ENTER_VALID_EMAIL = 'Enter a valid email address';
+const TOTP_REQUIRED = 'totp_required';
 
 // eslint-disable-next-line sonarjs/cognitive-complexity
 function Login(): JSX.Element {
@@ -65,6 +67,7 @@ function Login(): JSX.Element {
 	const [sessionsOrgId, setSessionsOrgId] = useState<string>('');
 	const [sessionsContextLoading, setIsLoadingSessionsContext] =
 		useState<boolean>(false);
+	const [isCodeRequired, setIsCodeRequired] = useState<boolean>(false);
 	const [form] = Form.useForm<FormValues>();
 	const [errorMessage, setErrorMessage] = useState<APIError>();
 
@@ -72,6 +75,7 @@ function Login(): JSX.Element {
 	const email = Form.useWatch('email', form);
 	const password = Form.useWatch('password', form);
 	const orgId = Form.useWatch('orgId', form);
+	const code = Form.useWatch('code', form);
 
 	// setupCompleted information to route to signup page in case setup is incomplete
 	const {
@@ -204,6 +208,7 @@ function Login(): JSX.Element {
 					email,
 					password,
 					orgId: sessionsOrgId,
+					...(isCodeRequired && { code: form.getFieldValue('code') }),
 				});
 
 				afterLogin(
@@ -218,11 +223,25 @@ function Login(): JSX.Element {
 				window.location.href = url;
 			}
 		} catch (error) {
-			setErrorMessage(error as APIError);
+			if (error instanceof APIError && error.getErrorCode() === TOTP_REQUIRED) {
+				setIsCodeRequired(true);
+			} else {
+				setErrorMessage(error as APIError);
+			}
 		} finally {
 			setIsSubmitting(false);
 		}
 	};
+
+	const handleValuesChange = useCallback(
+		(changedValues: Partial<FormValues>): void => {
+			if (!('code' in changedValues)) {
+				setIsCodeRequired(false);
+				form.setFieldValue('code', '');
+			}
+		},
+		[form],
+	);
 
 	const handleForgotPasswordClick = useCallback((): void => {
 		const email = form.getFieldValue('email');
@@ -297,12 +316,27 @@ function Login(): JSX.Element {
 		if (isPasswordAuthN && !password?.trim()) {
 			return 'Enter your password first';
 		}
+		if (isPasswordAuthN && isCodeRequired && !code?.trim()) {
+			return 'Enter your two-factor code first';
+		}
 		return undefined;
-	}, [isEmailValid, sessionsContext, orgId, isPasswordAuthN, password]);
+	}, [
+		isEmailValid,
+		sessionsContext,
+		orgId,
+		isPasswordAuthN,
+		password,
+		isCodeRequired,
+		code,
+	]);
 
 	return (
 		<div className="login-form-container">
-			<FormContainer form={form} onFinish={onSubmitHandler}>
+			<FormContainer
+				form={form}
+				onFinish={onSubmitHandler}
+				onValuesChange={handleValuesChange}
+			>
 				<div className="login-form-header">
 					<div className="login-form-emoji">
 						<img src={tvUrl} alt="TV" width="32" height="32" />
@@ -395,6 +429,26 @@ function Login(): JSX.Element {
 									id="currentPassword"
 									data-testid="password"
 									disabled={isSubmitting}
+									className="login-form-input"
+								/>
+							</FormContainer.Item>
+						</ParentContainer>
+					)}
+
+					{sessionsContext && isPasswordAuthN && isCodeRequired && (
+						<ParentContainer>
+							<Label htmlFor="totpCode">Two-factor code</Label>
+							<FormContainer.Item
+								name="code"
+								extra="From your authenticator app, or a recovery code"
+							>
+								<Input
+									required
+									autoFocus
+									placeholder="123456"
+									id="totpCode"
+									data-testid="totp-code"
+									autoComplete="one-time-code"
 									className="login-form-input"
 								/>
 							</FormContainer.Item>

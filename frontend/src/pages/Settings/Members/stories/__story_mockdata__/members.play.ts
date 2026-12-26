@@ -337,3 +337,39 @@ export const failResetLink = async ({
 		);
 	}
 };
+
+export const removeTwoFactor = async ({
+	canvasElement,
+	args,
+}: PlayContext): Promise<void> => {
+	await openMember(canvasElement, /jon snow/i);
+	await clickWhenEnabled(
+		await screen.findByTestId(
+			'member-remove-two-factor-btn',
+			undefined,
+			untilLoaded,
+		),
+	);
+	await userEvent.click(
+		await screen.findByTestId('member-remove-two-factor-confirm'),
+	);
+	if (args.twoFactorRemoval === 'success') {
+		await waitFor(() =>
+			expect(screen.getByText(/two-factor authentication removed/i)).toBeVisible(),
+		);
+	}
+};
+
+export const confirmRemoveTwoFactor = async ({
+	canvasElement,
+}: PlayContext): Promise<void> => {
+	await openMember(canvasElement, /jon snow/i);
+	await clickWhenEnabled(
+		await screen.findByTestId(
+			'member-remove-two-factor-btn',
+			undefined,
+			untilLoaded,
+		),
+	);
+	await screen.findByTestId('member-remove-two-factor');
+};
