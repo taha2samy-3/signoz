@@ -1,6 +1,11 @@
 package querybuilder
 
-import "testing"
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestToNanoSecs(t *testing.T) {
 	tests := []struct {
@@ -57,6 +62,34 @@ func TestToNanoSecs(t *testing.T) {
 			if result != tt.expected {
 				t.Errorf("ToNanoSecs(%d) = %d, want %d", tt.epoch, result, tt.expected)
 			}
+		})
+	}
+}
+
+func TestMinAllowedStepIntervalForMetric(t *testing.T) {
+	testCases := []struct {
+		name              string
+		timeRange         time.Duration
+		reportingInterval time.Duration
+		expected          uint64
+	}{
+		{name: "FiveMinutes_UnknownInterval_AMinute", timeRange: 5 * time.Minute, expected: 60},
+		{name: "FiveMinutes_EverySecond_FiveSeconds", timeRange: 5 * time.Minute, reportingInterval: time.Second, expected: 5},
+		{name: "FiveMinutes_EveryTenSeconds_TenSeconds", timeRange: 5 * time.Minute, reportingInterval: 10 * time.Second, expected: 10},
+		{name: "FiveMinutes_LateSamples_TenSeconds", timeRange: 5 * time.Minute, reportingInterval: 10*time.Second + 40*time.Millisecond, expected: 10},
+		{name: "FiveMinutes_EverySevenSeconds_RoundsUp", timeRange: 5 * time.Minute, reportingInterval: 7 * time.Second, expected: 10},
+		{name: "FiveMinutes_EveryFiveMinutes_AMinute", timeRange: 5 * time.Minute, reportingInterval: 5 * time.Minute, expected: 60},
+		{name: "FourHours_EverySecond_BoundedByPoints", timeRange: 4 * time.Hour, reportingInterval: time.Second, expected: 5},
+		{name: "SixHours_EveryTenSeconds_AMinute", timeRange: 6 * time.Hour, reportingInterval: 10 * time.Second, expected: 60},
+		{name: "OneWeek_EveryTenSeconds_ThirtyMinutes", timeRange: 7 * 24 * time.Hour, reportingInterval: 10 * time.Second, expected: 1800},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			end := uint64(1705311930000)
+			start := end - uint64(testCase.timeRange.Milliseconds())
+
+			assert.Equal(t, testCase.expected, MinAllowedStepIntervalForMetric(start, end, testCase.reportingInterval))
 		})
 	}
 }

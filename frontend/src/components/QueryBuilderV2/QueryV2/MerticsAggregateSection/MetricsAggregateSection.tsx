@@ -136,7 +136,8 @@ const MetricsAggregateSection = memo(function MetricsAggregateSection({
 									<Tooltip
 										title={
 											<div>
-												Set the time interval for aggregation
+												Set the time interval for aggregation. Below 60 seconds it works for
+												ranges up to 5 hours, and not below how often the metric is sent.
 												<br />
 												<a
 													href="https://signoz.io/docs/userguide/query-builder-v5/#temporal-aggregation-within-each-time-series"
@@ -265,7 +266,8 @@ const MetricsAggregateSection = memo(function MetricsAggregateSection({
 							<Tooltip
 								title={
 									<div>
-										Set the time interval for aggregation
+										Set the time interval for aggregation. Below 60 seconds it works for
+										ranges up to 5 hours, and not below how often the metric is sent.
 										<br />
 										<a
 											href="https://signoz.io/docs/userguide/query-builder-v5/#temporal-aggregation-within-each-time-series"

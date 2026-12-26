@@ -1,0 +1,19 @@
+.value {
+	display: block;
+}
+
+.text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+// Stays in reach while a long text scrolls by, above the footer of the drawer.
+.toggle {
+	display: block;
+	position: sticky;
+	bottom: 44px;
+	width: fit-content;
+	margin-top: 4px;
+	background: var(--l2-background);
+}

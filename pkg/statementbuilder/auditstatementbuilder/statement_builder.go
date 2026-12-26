@@ -283,6 +283,8 @@ func (b *auditQueryStatementBuilder) buildListQuery(
 		return nil, err
 	}
 
+	querybuilder.AddLogsCursorCondition(sb, query)
+
 	for _, orderBy := range query.Order {
 		colExpr, keyWarnings, err := querybuilder.ResolveColumn(ctx, info, b.storage, &orderBy.Key.TelemetryFieldKey, telemetrytypes.FieldDataTypeUnspecified, keys)
 		if err != nil {

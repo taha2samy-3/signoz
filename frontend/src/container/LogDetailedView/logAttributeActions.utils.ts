@@ -13,10 +13,16 @@ import {
 	DataTypes,
 } from 'types/api/queryBuilder/queryAutocompleteResponse';
 import { IBuilderQuery } from 'types/api/queryBuilder/queryBuilderData';
+import {
+	FieldContext,
+	FieldDataType,
+	TelemetryFieldKey,
+} from 'types/api/v5/queryRange';
 
 import {
 	RESTRICTED_GROUP_BY_FIELDS,
 	RESTRICTED_SELECTED_FIELDS,
+	TOP_LEVEL_COLUMN_FIELDS,
 } from './config';
 import { LogAttributeBucket } from './constants';
 import { generateFieldKeyForArray, getDataTypes } from './utils';
@@ -161,6 +167,47 @@ export const buildLogFilterTarget = (
 		groupByKey: groupBySupported ? fieldKey : undefined,
 		isRestricted,
 	};
+};
+
+const COLUMN_CONTEXT_BY_ROOT: Record<string, FieldContext | undefined> = {
+	[LogAttributeBucket.ATTRIBUTES]: 'attribute',
+	[LogAttributeBucket.RESOURCES]: 'resource',
+	[LogAttributeBucket.SCOPE]: 'scope',
+};
+
+const getColumnDataType = (value: unknown): FieldDataType => {
+	switch (typeof value) {
+		case 'string':
+			return 'string';
+		case 'number':
+			return 'number';
+		case 'boolean':
+			return 'bool';
+		default:
+			return '';
+	}
+};
+
+// Undefined when the list cannot show the field: body paths, and values inside a
+// JSON attribute.
+export const buildLogColumn = (
+	fieldKeyPath: (string | number)[],
+	value?: unknown,
+): TelemetryFieldKey | undefined => {
+	const [root, name] = fieldKeyPath.map(String);
+	const column = {
+		signal: 'logs',
+		fieldDataType: getColumnDataType(value),
+	} as const;
+
+	if (fieldKeyPath.length === 1 && TOP_LEVEL_COLUMN_FIELDS.includes(root)) {
+		return { ...column, name: root, fieldContext: 'log' };
+	}
+
+	const fieldContext = COLUMN_CONTEXT_BY_ROOT[root];
+	return fieldContext && fieldKeyPath.length === 2
+		? { ...column, name, fieldContext }
+		: undefined;
 };
 
 const normalizeDataType = (

@@ -7,6 +7,7 @@ import { Divider } from '@signozhq/ui/divider';
 import { Typography } from '@signozhq/ui/typography';
 import logEvent from 'api/common/logEvent';
 import { useGetMetricMetadata } from 'api/generated/services/metrics';
+import PageTitle from 'components/PageTitle/PageTitle';
 import { useIsDarkMode } from 'hooks/useDarkMode';
 import { Compass, Crosshair, X } from '@signozhq/icons';
 import { AppState } from 'store/reducers';
@@ -193,6 +194,7 @@ function MetricDetails({
 			closeIcon={<X size={16} />}
 		>
 			<div className="metric-details-content">
+				<PageTitle name={metricName} type="Metric" />
 				<Highlights metricName={metricName} />
 				<DashboardsAndAlertsPopover metricName={metricName} />
 				<Metadata

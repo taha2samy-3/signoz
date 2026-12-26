@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { HelmetProvider } from 'react-helmet-async';
+import { render, screen, waitFor } from '@testing-library/react';
 import { KnownAssistantSurfaceDTO } from '@signozhq/noz-client';
 import * as metricsExplorerHooks from 'api/generated/services/metrics';
 import { snapshotAssistantContext } from 'container/AIAssistant/pageContext/store/usePageContextStore';
@@ -90,6 +91,23 @@ describe('MetricDetails', () => {
 		useGetMetricMetadataMock.mockReturnValue(getMockMetricMetadataData());
 	});
 
+	it('names the metric in the browser tab', async () => {
+		render(
+			<MetricDetails
+				onClose={mockOnClose}
+				isOpen
+				isModalTimeSelection
+				metricName={mockMetricName}
+				openInspectModal={mockOpenInspectModal}
+			/>,
+			{ wrapper: HelmetProvider },
+		);
+
+		await waitFor(() =>
+			expect(document.title).toBe('test-metric - Metric | SigNoz'),
+		);
+	});
+
 	it('renders metric details correctly', () => {
 		render(
 			<MetricDetails
@@ -99,6 +117,7 @@ describe('MetricDetails', () => {
 				metricName={mockMetricName}
 				openInspectModal={mockOpenInspectModal}
 			/>,
+			{ wrapper: HelmetProvider },
 		);
 
 		expect(screen.getByText(mockMetricName)).toBeInTheDocument();
@@ -119,6 +138,7 @@ describe('MetricDetails', () => {
 				isModalTimeSelection
 				openInspectModal={mockOpenInspectModal}
 			/>,
+			{ wrapper: HelmetProvider },
 		);
 
 		expect(screen.getByTestId('open-in-explorer-button')).toBeInTheDocument();
@@ -145,6 +165,7 @@ describe('MetricDetails', () => {
 				isModalTimeSelection
 				openInspectModal={mockOpenInspectModal}
 			/>,
+			{ wrapper: HelmetProvider },
 		);
 
 		expect(activePaths()).toStrictEqual([

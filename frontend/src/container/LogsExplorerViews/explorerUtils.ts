@@ -24,6 +24,11 @@ export const getListQuery = (
 	return stagedQuery.builder.queryData[0] ?? null;
 };
 
+const addActiveLogBound = (expression: string, activeLogId: string): string => {
+	const bound = `id <= '${activeLogId}'`;
+	return expression.trim() ? `(${expression}) AND ${bound}` : bound;
+};
+
 export const getFrequencyChartData = (
 	stagedQuery: Query | null,
 	activeLogId: string | null,
@@ -39,8 +44,10 @@ export const getFrequencyChartData = (
 
 	let updatedFilterExpression = baseFirstQuery.filter?.expression || '';
 	if (activeLogId) {
-		updatedFilterExpression =
-			`${updatedFilterExpression} id <= '${activeLogId}'`.trim();
+		updatedFilterExpression = addActiveLogBound(
+			updatedFilterExpression,
+			activeLogId,
+		);
 	}
 
 	const modifiedQueryData: IBuilderQuery = {
@@ -102,6 +109,7 @@ export const getQueryByPanelType = (
 	params: {
 		page?: number;
 		pageSize?: number;
+		cursor?: string;
 		filters?: TagFilter;
 		filter?: Filter;
 		activeLogId?: string | null;
@@ -122,6 +130,7 @@ export const getQueryByPanelType = (
 		const paginateData = getPaginationQueryDataV2({
 			page: params.page ?? 1,
 			pageSize: params.pageSize ?? 10,
+			cursor: params.cursor,
 		});
 
 		let updatedFilters = params.filters;
@@ -144,8 +153,10 @@ export const getQueryByPanelType = (
 				],
 				op: 'AND',
 			};
-			updatedFilterExpression =
-				`${updatedFilterExpression} id <= '${activeLogId}'`.trim();
+			updatedFilterExpression = addActiveLogBound(
+				updatedFilterExpression,
+				activeLogId,
+			);
 		}
 
 		// Create orderBy array based on orderDirection
@@ -197,13 +208,16 @@ export const getExportQueryData = (
 			return null;
 		}
 
+		const { cursor: _cursor, ...exportableQuery } = listQuery;
+
 		return {
 			...query,
 			builder: {
 				...query.builder,
 				queryData: [
 					{
-						...listQuery,
+						...exportableQuery,
+						offset: 0,
 						orderBy: [
 							{
 								columnName: 'timestamp',

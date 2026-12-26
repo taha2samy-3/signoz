@@ -34,6 +34,7 @@ const createLogsResponse = ({
 				results: [
 					{
 						queryName: 'A',
+						nextCursor: hasMore ? 'next-cursor-token' : '',
 						rows: Array.from({ length: itemsForThisPage }, (_, index) => {
 							const cumulativeIndex = offset + index;
 							const baseTimestamp = new Date('2024-02-15T21:20:22Z').getTime();
