@@ -45,6 +45,7 @@ function Overview({
 				drawerKey="logs-details"
 				fontSize={13}
 				prettyViewProps={{
+					showPinned: true,
 					actions,
 					visibleActions,
 					renderLeafValue: (value, keyPath): ReactNode | undefined => {

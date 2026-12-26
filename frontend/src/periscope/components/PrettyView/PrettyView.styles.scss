@@ -238,16 +238,32 @@
 		padding-left: 6px !important;
 	}
 
-	&__pinned-icon {
+	&__unpin {
+		display: inline-flex;
 		flex-shrink: 0;
+		padding: 0;
+		border: none;
+		border-radius: 2px;
+		background: transparent;
 		color: var(--text-robin-400);
 		cursor: pointer;
-		fill: var(--text-robin-400);
-		transition: fill 0.1s ease;
+
+		svg {
+			fill: var(--text-robin-400);
+			transition: fill 0.1s ease;
+		}
 
 		&:hover {
 			color: var(--text-robin-300);
-			fill: transparent;
+
+			svg {
+				fill: transparent;
+			}
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--primary);
+			outline-offset: 2px;
 		}
 	}
 }

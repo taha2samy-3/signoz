@@ -34,9 +34,11 @@ interface UseLogAttributeActionsResult {
 	visibleActions: VisibleActionsConfig;
 }
 
-const COPY_ONLY_ACTIONS = [LogDetailsAction.COPY];
+const NESTED_ACTIONS = [LogDetailsAction.COPY];
+const LIST_PANEL_LEAF_ACTIONS = [LogDetailsAction.COPY, LogDetailsAction.PIN];
 const ALL_LEAF_ACTIONS = [
 	LogDetailsAction.COPY,
+	LogDetailsAction.PIN,
 	LogDetailsAction.FILTER_IN,
 	LogDetailsAction.FILTER_OUT,
 	LogDetailsAction.GROUP_BY,
@@ -45,7 +47,7 @@ const ALL_LEAF_ACTIONS = [
 
 /**
  * PrettyView filter/group-by/replace actions for the log-details drawer (keys mapped via
- * buildLogFilterTarget). Also owns `visibleActions` (leaf/nested + list-panel copy-only).
+ * buildLogFilterTarget). Also owns `visibleActions` (leaf/nested + list-panel copy and pin only).
  */
 export function useLogAttributeActions({
 	handleChangeSelectedView,
@@ -233,8 +235,8 @@ export function useLogAttributeActions({
 
 	const visibleActions = useMemo<VisibleActionsConfig>(
 		() => ({
-			leaf: isListViewPanel ? COPY_ONLY_ACTIONS : ALL_LEAF_ACTIONS,
-			nested: COPY_ONLY_ACTIONS,
+			leaf: isListViewPanel ? LIST_PANEL_LEAF_ACTIONS : ALL_LEAF_ACTIONS,
+			nested: NESTED_ACTIONS,
 		}),
 		[isListViewPanel],
 	);
