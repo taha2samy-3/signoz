@@ -1,5 +1,3 @@
-import socket
-
 import docker
 import docker.errors
 import pytest
@@ -8,17 +6,12 @@ from testcontainers.keycloak import KeycloakContainer
 
 from fixtures import reuse, types
 from fixtures.logger import setup_logger
+from fixtures.network import free_port
 
 logger = setup_logger(__name__)
 
 IDP_ROOT_USERNAME = "admin"
 IDP_ROOT_PASSWORD = "password"
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("", 0))
-        return sock.getsockname()[1]
 
 
 @pytest.fixture(name="idp", scope="package")
@@ -43,7 +36,7 @@ def idp(
         # keycloak expects the issuer of a token to match the address of each request,
         # so the userinfo endpoint would reject the tokens that signoz sends. Fix the
         # issuer to the address of the browser, which needs a port known in advance.
-        port = _free_port()
+        port = free_port()
         container.with_bind_ports(6060, port)
         container.with_env("KC_HOSTNAME", f"http://{container.get_container_host_ip()}:{port}")
         container.with_env("KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "true")

@@ -1,7 +1,8 @@
 import json
 from collections.abc import Callable
+from http import HTTPStatus
 from typing import Any
-from urllib.parse import urlencode, urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from xml.etree import ElementTree
 
 import pytest
@@ -14,7 +15,20 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.wait import WebDriverWait
 
 from fixtures import types
+from fixtures.auth import USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD
 from fixtures.keycloak import IDP_ROOT_PASSWORD, IDP_ROOT_USERNAME
+
+# Keycloak is on localhost. With SigNoz on another host the SAML response is a
+# cross-site POST, which leaves out the SameSite cookie, as in production.
+SAML_HOST = "127.0.0.1"
+
+
+def saml_entity_id(signoz: types.SigNoz) -> str:
+    return f"{SAML_HOST}:{signoz.self.host_configs['8080'].port}"
+
+
+def saml_site(signoz: types.SigNoz) -> str:
+    return f"http://{saml_entity_id(signoz)}"
 
 
 @pytest.fixture(name="create_saml_client", scope="function")
@@ -30,17 +44,17 @@ def create_saml_client(idp: types.TestContainerIDP, signoz: types.SigNoz) -> Cal
         client.create_client(
             skip_exists=True,
             payload={
-                "clientId": f"{signoz.self.host_configs['8080'].address}:{signoz.self.host_configs['8080'].port}",
+                "clientId": saml_entity_id(signoz),
                 "name": f"{client_id}",
                 "description": f"client for {client_id}",
                 "rootUrl": "",
                 "adminUrl": "",
-                "baseUrl": urljoin(f"{signoz.self.host_configs['8080'].base()}", callback_path),
+                "baseUrl": urljoin(saml_site(signoz), callback_path),
                 "surrogateAuthRequired": False,
                 "enabled": True,
                 "alwaysDisplayInConsole": False,
                 "clientAuthenticatorType": "client-secret",
-                "redirectUris": [f"{signoz.self.host_configs['8080'].base()}/*"],
+                "redirectUris": [f"{saml_site(signoz)}/*"],
                 "webOrigins": [],
                 "notBefore": 0,
                 "bearerOnly": False,
@@ -70,7 +84,7 @@ def create_saml_client(idp: types.TestContainerIDP, signoz: types.SigNoz) -> Cal
                     "saml_signature_canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
                     "saml.onetimeuse.condition": "false",
                     "saml.server.signature.keyinfo.xmlSigKeyInfoKeyNameTransformer": "NONE",
-                    "saml_assertion_consumer_url_post": urljoin(f"{signoz.self.host_configs['8080'].base()}", callback_path),
+                    "saml_assertion_consumer_url_post": urljoin(saml_site(signoz), callback_path),
                 },
                 "authenticationFlowBindingOverrides": {},
                 "fullScopeAllowed": True,
@@ -674,6 +688,27 @@ def perform_oidc_login(
     assert "callbackauthnerr" not in driver.current_url, driver.current_url
 
 
+def assert_login_rejected(
+    signoz: types.SigNoz,
+    get_token: Callable[[str, str], str],
+    driver: webdriver.Chrome,
+    email: str,
+    message: str,
+) -> None:
+    """The browser ends on the login page with the error, and there is no user."""
+    query = parse_qs(urlparse(driver.current_url).query)
+    assert query.get("callbackauthnerr") == ["true"], driver.current_url
+    assert message in query["message"][0]
+
+    response = requests.get(
+        signoz.self.host_configs["8080"].get("/api/v2/users"),
+        headers={"Authorization": f"Bearer {get_token(USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD)}"},
+        timeout=5,
+    )
+    assert response.status_code == HTTPStatus.OK, response.text
+    assert email not in [user["email"] for user in response.json()["data"]]
+
+
 def get_saml_domain(signoz: types.SigNoz, admin_token: str) -> dict:
     response = requests.get(
         signoz.self.host_configs["8080"].get("/api/v2/auth_domains"),
@@ -686,18 +721,48 @@ def get_saml_domain(signoz: types.SigNoz, admin_token: str) -> dict:
     )
 
 
-def perform_saml_login(
-    signoz: types.SigNoz,  # pylint: disable=unused-argument
+def open_saml_login(
+    signoz: types.SigNoz,
     driver: webdriver.Chrome,
-    get_session_context: Callable[[str], str],
+    email: str,
+    base_path: str = "",
+) -> None:
+    """
+    Start a SAML login in the browser and stop at the login page of the idp.
+    The session context is fetched by the browser, see open_oidc_login.
+    """
+    query = urlencode({"email": email, "ref": saml_site(signoz)})
+    driver.get(f"{saml_site(signoz)}{base_path}/api/v2/sessions/context?{query}")
+    session_context = json.loads(driver.find_element(By.TAG_NAME, "pre").text)["data"]
+
+    assert len(session_context["orgs"]) == 1
+    assert len(session_context["orgs"][0]["authNSupport"]["callback"]) == 1, session_context
+
+    driver.get(session_context["orgs"][0]["authNSupport"]["callback"][0]["url"])
+
+
+def finish_saml_login(
+    driver: webdriver.Chrome,
     idp_login: Callable[[str, str], None],  # pylint: disable=redefined-outer-name
     email: str,
     password: str,
 ) -> None:
-    session_context = get_session_context(email)
-    url = session_context["orgs"][0]["authNSupport"]["callback"][0]["url"]
-    driver.get(url)
     idp_login(email, password)
+    # The callback first answers with a page that sends the form again.
+    WebDriverWait(driver, 10).until(lambda drv: "/api/v1/complete/saml" not in drv.current_url)
+
+
+def perform_saml_login(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    signoz: types.SigNoz,
+    driver: webdriver.Chrome,
+    idp_login: Callable[[str, str], None],  # pylint: disable=redefined-outer-name
+    email: str,
+    password: str,
+    base_path: str = "",
+) -> None:
+    open_saml_login(signoz, driver, email, base_path)
+    finish_saml_login(driver, idp_login, email, password)
+    assert "callbackauthnerr" not in driver.current_url, driver.current_url
 
 
 def delete_keycloak_client(idp: types.TestContainerIDP, client_id: str) -> None:
