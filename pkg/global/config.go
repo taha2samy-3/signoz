@@ -3,6 +3,7 @@ package global
 import (
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/SigNoz/signoz/pkg/errors"
@@ -69,13 +70,17 @@ func (c Config) IsOriginAllowed(u *url.URL) bool {
 		return true
 	}
 
-	for _, origin := range c.AllowedOrigins {
-		if strings.EqualFold(origin.Scheme, u.Scheme) && strings.EqualFold(origin.Host, u.Host) {
-			return true
-		}
+	return slices.ContainsFunc(c.AllowedOrigins, func(origin *url.URL) bool { return isSameOrigin(origin, u) })
+}
+
+// IsOriginConfigured reports whether u has the origin of the external URL or an allowed origin. Unlike
+// IsOriginAllowed, it is false when none is configured.
+func (c Config) IsOriginConfigured(u *url.URL) bool {
+	if c.ExternalURL != nil && isSameOrigin(c.ExternalURL, u) {
+		return true
 	}
 
-	return false
+	return slices.ContainsFunc(c.AllowedOrigins, func(origin *url.URL) bool { return isSameOrigin(origin, u) })
 }
 
 func (c Config) ExternalPath() string {
@@ -97,4 +102,8 @@ func (c Config) ExternalPathTrailing() string {
 	}
 
 	return "/"
+}
+
+func isSameOrigin(a *url.URL, b *url.URL) bool {
+	return a.Host != "" && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }

@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/SigNoz/signoz/pkg/valuer"
 )
 
 func TestPostableAuthDomainSpecFields(t *testing.T) {
@@ -85,4 +87,34 @@ func TestNewAuthDomainFromStorableAuthDomainKeepsUnknownSpecFields(t *testing.T)
 
 	assert.Equal(t, AuthNProviderGoogle, authDomain.Kind())
 	assert.Equal(t, "c", google.ClientID)
+}
+
+func TestAuthDomainSAMLSigningKey(t *testing.T) {
+	samlConfig := SamlConfig{EntityID: "e", Location: "l", Certificate: "c"}
+	unsignedSAMLConfig := SamlConfig{EntityID: "e", Location: "l", Certificate: "c", InsecureSkipAuthNRequestsSigned: true}
+
+	authDomain, err := NewAuthDomainFromPostableAuthDomain(&PostableAuthDomain{Name: "a.test", Config: AuthDomainConfig{Kind: AuthNProviderSAML, Spec: unsignedSAMLConfig}}, valuer.GenerateUUID())
+	require.NoError(t, err)
+	assert.Nil(t, authDomain.SAMLSigningKey())
+
+	require.NoError(t, authDomain.Update(&UpdatableAuthDomain{Config: AuthDomainConfig{Kind: AuthNProviderSAML, Spec: samlConfig}}))
+	signingKey := authDomain.SAMLSigningKey()
+	require.NotNil(t, signingKey)
+
+	privateKey, certificate, err := signingKey.KeyPair()
+	require.NoError(t, err)
+	assert.True(t, privateKey.PublicKey.Equal(certificate.PublicKey))
+
+	// The certificate is registered at the provider, so it must survive updates and restarts.
+	require.NoError(t, authDomain.Update(&UpdatableAuthDomain{Enabled: true, Config: AuthDomainConfig{Kind: AuthNProviderSAML, Spec: samlConfig}}))
+	stored, err := NewAuthDomainFromStorableAuthDomain(authDomain.StorableAuthDomain())
+	require.NoError(t, err)
+	assert.Equal(t, signingKey, stored.SAMLSigningKey())
+
+	response, err := json.Marshal(NewGettableAuthDomainFromAuthDomain(stored, &AuthNProviderInfo{}))
+	require.NoError(t, err)
+	assert.NotContains(t, string(response), signingKey.PrivateKey)
+
+	require.NoError(t, authDomain.Update(&UpdatableAuthDomain{Config: AuthDomainConfig{Kind: AuthNProviderGoogle, Spec: GoogleConfig{}}}))
+	assert.Nil(t, authDomain.SAMLSigningKey())
 }

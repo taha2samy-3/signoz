@@ -250,3 +250,26 @@ func TestIsOriginAllowed(t *testing.T) {
 		})
 	}
 }
+
+func TestIsOriginConfigured(t *testing.T) {
+	siteURL := &url.URL{Scheme: "https", Host: "signoz.example.com", Path: "/login"}
+
+	testCases := []struct {
+		name     string
+		config   Config
+		expected bool
+	}{
+		{name: "Nothing", config: Config{}, expected: false},
+		{name: "Defaults", config: *newConfig().(*Config), expected: false},
+		{name: "ExternalURL", config: Config{ExternalURL: &url.URL{Scheme: "https", Host: "signoz.example.com", Path: "/signoz"}}, expected: true},
+		{name: "ExternalURL_OtherScheme", config: Config{ExternalURL: &url.URL{Scheme: "http", Host: "signoz.example.com"}}, expected: false},
+		{name: "AllowedOrigin", config: Config{AllowedOrigins: []*url.URL{{Scheme: "https", Host: "signoz.example.com"}}}, expected: true},
+		{name: "OtherAllowedOrigin", config: Config{AllowedOrigins: []*url.URL{{Scheme: "https", Host: "other.example.com"}}}, expected: false},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.expected, testCase.config.IsOriginConfigured(siteURL))
+		})
+	}
+}
