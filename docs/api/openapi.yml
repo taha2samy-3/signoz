@@ -1900,6 +1900,10 @@ components:
       type: object
     AuthtypesPostableEmailPasswordSession:
       properties:
+        code:
+          description: A code from the authenticator app, or a recovery code. Needed
+            only if the user has turned on two-factor codes.
+          type: string
         email:
           type: string
         orgId:
@@ -13654,6 +13658,36 @@ components:
         oldPassword:
           type: string
       type: object
+    TypesGettableFactorTOTP:
+      properties:
+        enabled:
+          type: boolean
+        recoveryCodesRemaining:
+          type: integer
+      required:
+      - enabled
+      - recoveryCodesRemaining
+      type: object
+    TypesGettableFactorTOTPRecoveryCodes:
+      properties:
+        recoveryCodes:
+          items:
+            type: string
+          type: array
+      required:
+      - recoveryCodes
+      type: object
+    TypesGettableFactorTOTPSetup:
+      properties:
+        secret:
+          type: string
+        uri:
+          description: The otpauth:// URI for the QR code.
+          type: string
+      required:
+      - secret
+      - uri
+      type: object
     TypesIdentifiable:
       properties:
         id:
@@ -13703,6 +13737,31 @@ components:
           type: string
       required:
       - id
+      type: object
+    TypesPostableFactorTOTP:
+      properties:
+        password:
+          type: string
+      required:
+      - password
+      type: object
+    TypesPostableFactorTOTPConfirmation:
+      properties:
+        code:
+          type: string
+      required:
+      - code
+      type: object
+    TypesPostableFactorTOTPVerification:
+      properties:
+        code:
+          description: A code from the authenticator app, or a recovery code.
+          type: string
+        password:
+          type: string
+      required:
+      - password
+      - code
       type: object
     TypesPostableForgotPassword:
       properties:
@@ -32052,6 +32111,8 @@ paths:
     post:
       deprecated: false
       description: This endpoint creates a session for a user using email and password.
+        If the user has turned on two-factor codes, a correct password without a code
+        returns 401 with the error code totp_required.
       operationId: CreateSessionByEmailPassword
       requestBody:
         content:
@@ -32085,6 +32146,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RenderErrorResponse'
           description: Not Found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Too Many Requests
         "500":
           content:
             application/json:
@@ -32596,6 +32663,62 @@ paths:
       - tokenizer:
         - user:update
       summary: Update user v2
+      tags:
+      - users
+      x-signoz-stability: alpha
+  /api/v2/users/{id}/factor_totp:
+    delete:
+      deprecated: false
+      description: This endpoint removes the two-factor codes of another user who
+        has lost access to them. The user can then log in with the password only.
+      operationId: DeleteUserFactorTOTP
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - api_key:
+        - factor-password:create
+        - user:attach
+      - tokenizer:
+        - factor-password:create
+        - user:attach
+      summary: Remove two-factor codes of a user
       tags:
       - users
       x-signoz-stability: alpha
@@ -33122,6 +33245,311 @@ paths:
       security:
       - tokenizer: []
       summary: Updates my password
+      tags:
+      - users
+      x-signoz-stability: alpha
+  /api/v2/users/me/factor_totp:
+    get:
+      deprecated: false
+      description: This endpoint returns whether the user I belong to has turned on
+        two-factor codes
+      operationId: GetMyFactorTOTP
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TypesGettableFactorTOTP'
+                  status:
+                    type: string
+                required:
+                - status
+                - data
+                type: object
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - tokenizer: []
+      summary: Get my two-factor state
+      tags:
+      - users
+      x-signoz-stability: alpha
+    post:
+      deprecated: false
+      description: This endpoint creates a secret for an authenticator app. It has
+        no effect on the login until it is confirmed with a code. Calling it again
+        replaces the secret.
+      operationId: CreateMyFactorTOTP
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypesPostableFactorTOTP'
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TypesGettableFactorTOTPSetup'
+                  status:
+                    type: string
+                required:
+                - status
+                - data
+                type: object
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - tokenizer: []
+      summary: Set up two-factor codes
+      tags:
+      - users
+      x-signoz-stability: alpha
+  /api/v2/users/me/factor_totp/confirm:
+    post:
+      deprecated: false
+      description: This endpoint turns two-factor codes on with a code from the authenticator
+        app, and returns the recovery codes. They are not shown again.
+      operationId: ConfirmMyFactorTOTP
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypesPostableFactorTOTPConfirmation'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TypesGettableFactorTOTPRecoveryCodes'
+                  status:
+                    type: string
+                required:
+                - status
+                - data
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Conflict
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - tokenizer: []
+      summary: Turn on two-factor codes
+      tags:
+      - users
+      x-signoz-stability: alpha
+  /api/v2/users/me/factor_totp/disable:
+    post:
+      deprecated: false
+      description: This endpoint turns two-factor codes off and deletes the secret
+        and the recovery codes
+      operationId: DisableMyFactorTOTP
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypesPostableFactorTOTPVerification'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Not Found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - tokenizer: []
+      summary: Turn off two-factor codes
+      tags:
+      - users
+      x-signoz-stability: alpha
+  /api/v2/users/me/factor_totp/recovery_codes:
+    post:
+      deprecated: false
+      description: This endpoint replaces all recovery codes and returns the new ones.
+        They are not shown again.
+      operationId: RegenerateMyFactorTOTPRecoveryCodes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypesPostableFactorTOTPVerification'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TypesGettableFactorTOTPRecoveryCodes'
+                  status:
+                    type: string
+                required:
+                - status
+                - data
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Not Found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderErrorResponse'
+          description: Internal Server Error
+      security:
+      - tokenizer: []
+      summary: Replace my recovery codes
       tags:
       - users
       x-signoz-stability: alpha

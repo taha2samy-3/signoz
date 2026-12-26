@@ -2334,6 +2334,11 @@ export interface AuthtypesPostableAuthDomainDTO {
 export interface AuthtypesPostableEmailPasswordSessionDTO {
 	/**
 	 * @type string
+	 * @description A code from the authenticator app, or a recovery code. Needed only if the user has turned on two-factor codes.
+	 */
+	code?: string;
+	/**
+	 * @type string
 	 */
 	email?: string;
 	/**
@@ -14183,6 +14188,36 @@ export interface TypesChangePasswordRequestDTO {
 	oldPassword?: string;
 }
 
+export interface TypesGettableFactorTOTPDTO {
+	/**
+	 * @type boolean
+	 */
+	enabled: boolean;
+	/**
+	 * @type integer
+	 */
+	recoveryCodesRemaining: number;
+}
+
+export interface TypesGettableFactorTOTPRecoveryCodesDTO {
+	/**
+	 * @type array
+	 */
+	recoveryCodes: string[];
+}
+
+export interface TypesGettableFactorTOTPSetupDTO {
+	/**
+	 * @type string
+	 */
+	secret: string;
+	/**
+	 * @type string
+	 * @description The otpauth:// URI for the QR code.
+	 */
+	uri: string;
+}
+
 export interface TypesIdentifiableDTO {
 	/**
 	 * @type string
@@ -14285,6 +14320,32 @@ export interface TypesOrganizationDTO {
 	 * @format date-time
 	 */
 	updatedAt?: string;
+}
+
+export interface TypesPostableFactorTOTPDTO {
+	/**
+	 * @type string
+	 */
+	password: string;
+}
+
+export interface TypesPostableFactorTOTPConfirmationDTO {
+	/**
+	 * @type string
+	 */
+	code: string;
+}
+
+export interface TypesPostableFactorTOTPVerificationDTO {
+	/**
+	 * @type string
+	 * @description A code from the authenticator app, or a recovery code.
+	 */
+	code: string;
+	/**
+	 * @type string
+	 */
+	password: string;
 }
 
 export interface TypesPostableForgotPasswordDTO {
@@ -17173,6 +17234,9 @@ export type GetUser200 = {
 export type UpdateUserPathParameters = {
 	id: string;
 };
+export type DeleteUserFactorTOTPPathParameters = {
+	id: string;
+};
 export type GetResetPasswordTokenPathParameters = {
 	id: string;
 };
@@ -17257,6 +17321,38 @@ export type UnpinDashboardV2PathParameters = {
 export type PinDashboardV2PathParameters = {
 	id: string;
 };
+export type GetMyFactorTOTP200 = {
+	data: TypesGettableFactorTOTPDTO;
+	/**
+	 * @type string
+	 */
+	status: string;
+};
+
+export type CreateMyFactorTOTP201 = {
+	data: TypesGettableFactorTOTPSetupDTO;
+	/**
+	 * @type string
+	 */
+	status: string;
+};
+
+export type ConfirmMyFactorTOTP200 = {
+	data: TypesGettableFactorTOTPRecoveryCodesDTO;
+	/**
+	 * @type string
+	 */
+	status: string;
+};
+
+export type RegenerateMyFactorTOTPRecoveryCodes200 = {
+	data: TypesGettableFactorTOTPRecoveryCodesDTO;
+	/**
+	 * @type string
+	 */
+	status: string;
+};
+
 export type QueryVariableValues200 = {
 	data: Querybuildertypesv5VariableValuesResponseDTO;
 	/**
