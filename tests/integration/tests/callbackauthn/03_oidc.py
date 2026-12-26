@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from http import HTTPStatus
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 import requests
 from selenium import webdriver
@@ -12,33 +12,13 @@ from fixtures.auth import (
     find_user_with_roles_by_email,
 )
 from fixtures.idp import (
+    assert_login_rejected,
     get_oidc_domain,
     open_oidc_login,
     perform_oidc_login,
 )
 from fixtures.role import find_role_by_name
 from fixtures.types import SigNoz, TestContainerIDP
-
-
-def assert_login_rejected(
-    signoz: SigNoz,
-    get_token: Callable[[str, str], str],
-    driver: webdriver.Chrome,
-    email: str,
-    message: str,
-) -> None:
-    """The browser ends on the login page with the error, and there is no user."""
-    query = parse_qs(urlparse(driver.current_url).query)
-    assert query.get("callbackauthnerr") == ["true"], driver.current_url
-    assert message in query["message"][0]
-
-    response = requests.get(
-        signoz.self.host_configs["8080"].get("/api/v2/users"),
-        headers={"Authorization": f"Bearer {get_token(USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD)}"},
-        timeout=5,
-    )
-    assert response.status_code == HTTPStatus.OK, response.text
-    assert email not in [user["email"] for user in response.json()["data"]]
 
 
 def test_create_auth_domain(

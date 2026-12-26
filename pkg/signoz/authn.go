@@ -6,6 +6,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/authn"
 	"github.com/SigNoz/signoz/pkg/authn/callbackauthn/googlecallbackauthn"
 	"github.com/SigNoz/signoz/pkg/authn/callbackauthn/oidccallbackauthn"
+	"github.com/SigNoz/signoz/pkg/authn/callbackauthn/samlcallbackauthn"
 	"github.com/SigNoz/signoz/pkg/authn/passwordauthn/emailpasswordauthn"
 	"github.com/SigNoz/signoz/pkg/cache"
 	"github.com/SigNoz/signoz/pkg/factory"
@@ -31,5 +32,6 @@ func NewAuthNs(ctx context.Context, providerSettings factory.ProviderSettings, s
 		authtypes.AuthNProviderEmailPassword: emailPasswordAuthN,
 		authtypes.AuthNProviderGoogle:        googleCallbackAuthN,
 		authtypes.AuthNProviderOIDC:          oidcCallbackAuthN,
+		authtypes.AuthNProviderSAML:          samlcallbackauthn.New(store, cache, providerSettings, globalConfig),
 	}, nil
 }

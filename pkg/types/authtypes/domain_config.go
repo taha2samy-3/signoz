@@ -82,6 +82,9 @@ type StorableAuthDomainConfig struct {
 	Enabled     bool             `json:"enabled"`
 	Config      AuthDomainConfig `json:"config"`
 	RoleMapping *RoleMapping     `json:"roleMapping"`
+
+	// SAMLSigningKey is never part of an API response.
+	SAMLSigningKey *SAMLSigningKey `json:"samlSigningKey,omitempty"`
 }
 
 func (AuthDomainConfig) JSONSchemaOneOf() []any {
@@ -175,4 +178,24 @@ func (config AuthDomainConfig) OIDCConfig() (OIDCConfig, error) {
 	}
 
 	return spec, nil
+}
+
+// ensureSAMLSigningKey keeps an existing key, because its certificate is registered at the identity provider.
+func (config *StorableAuthDomainConfig) ensureSAMLSigningKey() error {
+	if config.Config.Kind != AuthNProviderSAML {
+		config.SAMLSigningKey = nil
+		return nil
+	}
+
+	samlConfig, err := config.Config.SamlConfig()
+	if err != nil {
+		return err
+	}
+
+	if config.SAMLSigningKey != nil || samlConfig.InsecureSkipAuthNRequestsSigned {
+		return nil
+	}
+
+	config.SAMLSigningKey, err = newSAMLSigningKey()
+	return err
 }
