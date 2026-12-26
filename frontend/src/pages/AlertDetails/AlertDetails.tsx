@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Divider } from '@signozhq/ui/divider';
 import logEvent from 'api/common/logEvent';
 import AlertBreadcrumb from 'components/AlertBreadcrumb';
 import { Filters } from 'components/AlertDetailsFilters/Filters';
+import PageTitle from 'components/PageTitle/PageTitle';
 import RouteTab from 'components/RouteTab';
 import Spinner from 'components/Spinner';
 import { QueryParams } from 'constants/query';
@@ -47,24 +48,6 @@ function AlertDetails(): JSX.Element {
 		return params.get(QueryParams.isTestAlert) === 'true';
 	}, [params]);
 
-	const getDocumentTitle = useMemo(() => {
-		const alertTitle = alertRuleName ?? alertDetailsResponse?.data?.alert;
-		if (alertTitle) {
-			return alertTitle;
-		}
-		if (isTestAlert) {
-			return 'Test Alert';
-		}
-		if (isLoading) {
-			return document.title;
-		}
-		return 'Alert Not Found';
-	}, [alertRuleName, alertDetailsResponse?.data?.alert, isTestAlert, isLoading]);
-
-	useEffect(() => {
-		document.title = getDocumentTitle;
-	}, [getDocumentTitle]);
-
 	const alertRuleDetails = useMemo(
 		() =>
 			alertDetailsResponse?.data
@@ -79,7 +62,12 @@ function AlertDetails(): JSX.Element {
 	);
 
 	if (isError || !isValidRuleId || (!isLoading && !alertRuleDetails)) {
-		return <AlertNotFound isTestAlert={isTestAlert} />;
+		return (
+			<>
+				<PageTitle name={isTestAlert ? 'Test' : 'Not Found'} type="Alert" />
+				<AlertNotFound isTestAlert={isTestAlert} />
+			</>
+		);
 	}
 
 	const handleTabChange = (route: string): void => {
@@ -100,6 +88,10 @@ function AlertDetails(): JSX.Element {
 			initialAlertType={getAlertTypeFromAlertDef(alertRuleDetails)}
 			initialAlertState={initialAlertState}
 		>
+			<PageTitle
+				name={alertRuleName ?? alertDetailsResponse?.data?.alert}
+				type="Alert"
+			/>
 			<div
 				className="alert-details alert-details-v2"
 				data-testid="alert-details-root"
