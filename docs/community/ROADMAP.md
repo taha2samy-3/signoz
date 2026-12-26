@@ -20,26 +20,19 @@ How the list was made (December 2026):
 
 ## Phase 1: Login
 
-### 1.1 Generic OpenID Connect (first feature)
+### 1.1 Generic OpenID Connect (first feature): done
 
-Most requested login feature: [#1188](https://github.com/SigNoz/signoz/issues/1188), 31 👍, open since 2022.
+Most requested login feature: [#1188](https://github.com/SigNoz/signoz/issues/1188), 31 👍, open since 2022. See the [setup guide](oidc.md).
 
-Already in the MIT-licensed code: the `OIDCConfig` type with validation, the `/api/v1/complete/oidc` route and handler, domain storage, role mapping, the settings form, and integration tests that log in through Keycloak.
-
-To build:
-
-1. An OIDC provider in `pkg/authn/callbackauthn/oidccallbackauthn`, written from the MIT-licensed Google provider and the [OpenID Connect specification](https://openid.net/specs/openid-connect-core-1_0.html).
-2. Registration in `pkg/signoz/authn.go`.
-3. Frontend: one `samlEnabled` flag currently shows both SAML and OIDC. Split it, so OIDC can be offered without showing a SAML option that does not work.
-4. An image for integration tests built from `cmd/community`, and a CI job for the `callbackauthn` tests. The OIDC tests activate a license first; that step has to go.
-5. A setup guide for Keycloak, Authentik and Microsoft Entra ID.
-
-Done when:
-
-- The existing Keycloak OIDC tests pass without a license.
+- Provider in `pkg/authn/callbackauthn/oidccallbackauthn`, without a license.
 - Login is rejected for a wrong issuer, wrong audience, expired token, bad signature, unverified email, and an email outside the configured domain.
-- Nonce and PKCE are used, and `state` cannot be forged or replayed.
-- Google and password login still work.
+- Nonce and PKCE are used. `state` cannot be forged or replayed, and works only in the browser that started the login.
+- The Keycloak tests run in CI, together with those for Google and password login.
+
+Not included:
+
+- Google login still uses the unsigned `state` from upstream. It can move to the same mechanism.
+- The scopes are fixed to `openid email profile`.
 
 ### 1.2 Other login work
 
