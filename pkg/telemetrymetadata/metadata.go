@@ -70,6 +70,7 @@ type telemetryMetaStore struct {
 	fl                 flagger.Flagger
 	jsonColumnMetadata map[telemetrytypes.Signal]map[telemetrytypes.FieldContext]telemetrytypes.JSONColumnMetadata
 	now                func() time.Time
+	evolutions         *evolutionCache
 }
 
 func NewTelemetryMetaStore(
@@ -112,6 +113,8 @@ func NewTelemetryMetaStore(
 		fl:      fl,
 		storage: NewStorage(),
 		now:     time.Now,
+
+		evolutions: newEvolutionCache(),
 	}
 
 	return t
@@ -2313,19 +2316,11 @@ func (k *telemetryMetaStore) updateColumnEvolutionMetadataForKeys(ctx context.Co
 		metadataKeySelectors = append(metadataKeySelectors, selector)
 	}
 
-	evolutions, err := fetchEvolutionEntryFromClickHouse(ctx, k.telemetrystore, fmt.Sprintf("%s.%s", k.relatedMetadataDBName, k.columnEvolutionMetadataTblName), metadataKeySelectors)
+	evolutionsByUniqueKey, err := k.evolutions.get(metadataKeySelectors, k.now(), func(missing []*telemetrytypes.EvolutionSelector) ([]*telemetrytypes.EvolutionEntry, error) {
+		return fetchEvolutionEntryFromClickHouse(ctx, k.telemetrystore, fmt.Sprintf("%s.%s", k.relatedMetadataDBName, k.columnEvolutionMetadataTblName), missing)
+	})
 	if err != nil {
 		return errors.Newf(errors.TypeInternal, errors.CodeInternal, "failed to fetch evolution from clickhouse %s", err.Error())
-	}
-
-	evolutionsByUniqueKey := make(map[string][]*telemetrytypes.EvolutionEntry)
-	for _, evolution := range evolutions {
-		key := &telemetrytypes.EvolutionSelector{
-			Signal:       evolution.Signal,
-			FieldContext: evolution.FieldContext,
-			FieldName:    evolution.FieldName,
-		}
-		evolutionsByUniqueKey[key.QualifiedName()] = append(evolutionsByUniqueKey[key.QualifiedName()], evolution)
 	}
 
 	if len(keysToUpdate) > 0 {

@@ -480,15 +480,7 @@ func roundToNonZeroDecimals(val float64, n int) float64 {
 			return val
 		}
 
-		// If the result is a whole number, return it as such
-		if rounded == math.Trunc(rounded) {
-			return rounded
-		}
-
-		// Remove trailing zeros by converting to string and back
-		str := strconv.FormatFloat(rounded, 'f', -1, 64)
-		result, _ := strconv.ParseFloat(str, 64)
-		return result
+		return rounded
 	}
 
 	// For numbers < 1, count n significant figures after first non-zero digit
@@ -501,10 +493,7 @@ func roundToNonZeroDecimals(val float64, n int) float64 {
 		return val
 	}
 
-	// Clean up floating point precision
-	str := strconv.FormatFloat(rounded, 'f', -1, 64)
-	result, _ := strconv.ParseFloat(str, 64)
-	return result
+	return rounded
 }
 
 func sanitizeValue(v any) any {
@@ -615,34 +604,90 @@ func (r RawRow) MarshalJSON() ([]byte, error) {
 	})
 }
 
-func (t TimeSeriesValue) MarshalJSON() ([]byte, error) {
-	type Alias TimeSeriesValue
-
-	var sanitizedValues any
-	if t.Values != nil {
-		sanitizedValues = sanitizeValue(t.Values)
-		// If original was empty slice, ensure we return empty slice not nil
-		if len(t.Values) == 0 {
-			sanitizedValues = []any{}
+// MarshalJSON appends the points directly: the encoder would call MarshalJSON
+// for each point and then check its output again.
+func (ts TimeSeries) MarshalJSON() ([]byte, error) {
+	buf := make([]byte, 0, 64+48*len(ts.Values))
+	buf = append(buf, '{')
+	if len(ts.Labels) > 0 {
+		labels, err := json.Marshal(ts.Labels)
+		if err != nil {
+			return nil, err
 		}
+		buf = append(buf, `"labels":`...)
+		buf = append(buf, labels...)
+		buf = append(buf, ',')
+	}
+
+	buf = append(buf, `"values":`...)
+	if ts.Values == nil {
+		return append(buf, "null}"...), nil
+	}
+	buf = append(buf, '[')
+	for i, value := range ts.Values {
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		if value == nil {
+			buf = append(buf, "null"...)
+			continue
+		}
+		buf = value.appendJSON(buf)
+	}
+	return append(buf, "]}"...), nil
+}
+
+func (t TimeSeriesValue) MarshalJSON() ([]byte, error) {
+	return t.appendJSON(make([]byte, 0, 64)), nil
+}
+
+func (t *TimeSeriesValue) appendJSON(buf []byte) []byte {
+	buf = append(buf, `{"timestamp":`...)
+	buf = strconv.AppendInt(buf, t.Timestamp, 10)
+	if t.Partial {
+		buf = append(buf, `,"partial":true`...)
 	}
 
 	// a heatmap point's counts are spread across Values, so there is no one
 	// number Value could carry
-	var sanitizedValue any
 	if t.Values == nil {
-		sanitizedValue = sanitizeValue(t.Value)
+		buf = append(buf, `,"value":`...)
+		return append(appendJSONFloat(buf, t.Value), '}')
 	}
 
-	return json.Marshal(&struct {
-		*Alias
-		Value  any `json:"value,omitempty"`
-		Values any `json:"values,omitempty"`
-	}{
-		Alias:  (*Alias)(&t),
-		Value:  sanitizedValue,
-		Values: sanitizedValues,
-	})
+	buf = append(buf, `,"values":[`...)
+	for i, value := range t.Values {
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		buf = appendJSONFloat(buf, value)
+	}
+	return append(buf, "]}"...)
+}
+
+// appendJSONFloat writes what sanitizeValue and encoding/json would write.
+func appendJSONFloat(buf []byte, f float64) []byte {
+	switch {
+	case math.IsNaN(f):
+		return append(buf, `"NaN"`...)
+	case math.IsInf(f, 1):
+		return append(buf, `"Inf"`...)
+	case math.IsInf(f, -1):
+		return append(buf, `"-Inf"`...)
+	}
+
+	f = roundToNonZeroDecimals(f, 3)
+	if abs := math.Abs(f); abs == 0 || (abs >= 1e-6 && abs < 1e21) {
+		return strconv.AppendFloat(buf, f, 'f', -1, 64)
+	}
+
+	buf = strconv.AppendFloat(buf, f, 'e', -1, 64)
+	// encoding/json writes e-09 as e-9
+	if n := len(buf); n >= 4 && buf[n-4] == 'e' && buf[n-3] == '-' && buf[n-2] == '0' {
+		buf[n-2] = buf[n-1]
+		buf = buf[:n-1]
+	}
+	return buf
 }
 
 func (r RawData) MarshalJSON() ([]byte, error) {

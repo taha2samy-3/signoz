@@ -70,6 +70,11 @@ def table(header, rows, align=None):
     return "\n".join("| " + " | ".join(row) + " |" for row in [header, align, *rows])
 
 
+def typical(values):
+    """Geometric mean: every kind of request counts the same, fast or slow."""
+    return statistics.geometric_mean(values) if values and all(v > 0 for v in values) else 0
+
+
 def load_rounds(folder, version, suffix="json"):
     files = sorted(glob.glob(os.path.join(folder, f"{version}.[0-9]*.{suffix}")))
     pattern = re.compile(rf"{version}\.\d+\.{re.escape(suffix)}$")
@@ -95,6 +100,7 @@ class Report:
         self.problems = []  # fail the check
         self.warnings = []
         self.changes = []
+        self.summary = []
         self.sections = []
 
     def image(self, name, title):
@@ -108,6 +114,7 @@ class Report:
             self.problems.append("The load test did not finish. See the log of the `system` job.")
             return
         rows = []
+        times, memories, failures = ([], []), ([], []), [0, 0]
         for name in current[0]:
             new = [r[name] for r in current]
             old = [r[name] for r in baseline if name in r]
@@ -135,10 +142,27 @@ class Report:
             med = [statistics.median(values) if values else 0 for values in (*p50, *p95)]
             if verdict:
                 self.changes.append(f"{verdict}: `{name}` {ms(med[0])} → {ms(med[1])} ms ({change(med[0], med[1])})")
+            memory = [[r["allocBytes"] for r in side if "allocBytes" in r] for side in (old, new)]
+            memory_med = [statistics.median(values) if values else 0 for values in memory]
+            memory_verdict = compare(*memory, min_change=0.15, min_delta=20 * 1024)
+            if memory_verdict:
+                word = "🟢 less memory" if memory_verdict == FASTER else "🔴 more memory"
+                self.changes.append(f"{word}: `{name}` {size(memory_med[0])} → {size(memory_med[1])} per request ({change(*memory_med)})")
+            if old:
+                for side in (0, 1):
+                    times[side].append(med[side])
+                    memories[side].append(memory_med[side])
+                    failures[side] += (failed_before, failed)[side]
             rows.append((med[3], [
-                name, ms(med[0]), ms(med[1]), change(med[0], med[1]), ms(med[2]), ms(med[3]), str(failed), verdict,
+                name, ms(med[0]), ms(med[1]), change(med[0], med[1]), ms(med[2]), ms(med[3]),
+                *(size(m) if m else "" for m in memory_med), str(failed), verdict,
             ]))
         rows.sort(key=lambda row: -row[0])
+        for label, sides, show in (("Response time, typical request", times, lambda v: f"{ms(v)} ms"), ("Server memory per request, typical", memories, size)):
+            old, new = (typical(side) for side in sides)
+            if old and new:
+                self.summary.append([label, show(old), show(new), change(old, new)])
+        self.summary.append(["Failed requests", str(failures[0]), str(failures[1]), ""])
 
         processes = [load_rounds(folder, version, "process.json") for version in ("baseline", "current")]
         process_rows = []
@@ -163,14 +187,17 @@ class Report:
             if data["stored"] < data["sent"] or data["errors"]:
                 self.warnings.append(f"{signal}: only {data['stored']:,} of {data['sent']:,} records were stored")
 
-        body = "Real ClickHouse and server, 4 parallel requests, median of all rounds, slowest first. Times in ms.\n\n"
-        body += table(["Request", "p50 before", "p50 now", "Change", "p95 before", "p95 now", "Failed", ""], [row for _, row in rows]) + "\n\n"
+        body = "Real ClickHouse and server, 4 parallel requests, median of all rounds, slowest first. Times in ms, memory is what the server allocates per request.\n\n"
+        body += table(["Request", "p50 before", "p50 now", "Change", "p95 before", "p95 now", "Memory before", "Memory now", "Failed", ""], [row for _, row in rows]) + "\n\n"
         body += table(["Server", "Before", "Now", "Change", ""], process_rows) + "\n"
-        for version in ("current",):
-            messages = server_errors(read(folder, f"{version}.server.log") or "")
-            if messages:
-                body += "\n" + details(f"Errors in the server log ({sum(messages.values())})", table(
-                    ["Message", "Count"], [[cell(m)[:200], str(n)] for m, n in sorted(messages.items(), key=lambda i: -i[1])[:15]]))
+        logs = [read(folder, f"{version}.server.log") for version in ("baseline", "current")]
+        messages_before, messages = (server_errors(log or "") for log in logs)
+        if logs[0] is not None:
+            self.warnings += [f"new error in the server log: {cell(m)[:200]}" for m in sorted(messages.keys() - messages_before.keys())]
+            self.changes += [f"🟢 no longer in the server log: {cell(m)[:200]}" for m in sorted(messages_before.keys() - messages.keys())]
+        if messages:
+            body += "\n" + details(f"Errors in the server log ({sum(messages.values())})", table(
+                ["Message", "Count"], [[cell(m)[:200], str(n)] for m, n in sorted(messages.items(), key=lambda i: -i[1])[:15]]))
         self.sections.append(("Server under load", body))
 
         body = self.image("server-cpu", "Server CPU time") + "\n" + self.image("server-diff", "Change from the baseline: red is more, blue is less")
@@ -208,6 +235,7 @@ class Report:
         )]
         if new["totals"]["js"] > old["totals"]["js"] * 1.02:
             self.changes.append(f"🔴 larger: JavaScript {rows[1][1]} → {rows[1][2]} ({rows[1][3]})")
+        self.summary.append(["JavaScript on every page", *rows[0][1:]])
         body = table(["Size, compressed", "Before", "Now", "Change"], rows) + "\n\n"
         chunks = sorted(new["chunks"].items(), key=lambda item: -item[1])[:10]
         body += details("Largest JavaScript files", table(
@@ -218,6 +246,10 @@ class Report:
             self.problems.append("The page benchmark did not finish. See the log of the `frontend` job.")
         else:
             rows = []
+            load = [[statistics.median(r[name]["lcpMs"] for r in side) for name in current[0] if all(name in r for r in baseline)] for side in (baseline, current)]
+            old, new = (typical(side) for side in load)
+            if old and new:
+                self.summary.append(["Page load, typical page", f"{old:.0f} ms", f"{new:.0f} ms", change(old, new)])
             for name in current[0]:
                 medians, verdicts = [], []
                 for key, delta in (("lcpMs", 100), ("blockingMs", 100)):
@@ -250,9 +282,12 @@ class Report:
         body = "`~` means no statistically significant change.\n\n" + details("benchstat", f"```\n{text.strip()}\n```")
         self.sections.append(("Go benchmarks", body))
 
-    def render(self, baseline, current, run=None):
-        lines = [MARKER, "## Performance report", "", f"`{current[:9]}` compared with `{baseline[:9]}`."
+    def render(self, baseline, current, run=None, names=("the baseline", "this version")):
+        before, now = (f"{name} (`{commit[:9]}`)" for name, commit in zip(names, (baseline, current)))
+        lines = [MARKER, "## Performance report", "", f"**Before** is {before}, **now** is {now}. Both ran on the same machine with the same data."
                  + (f" [Full run, with interactive flame graphs in the artifacts]({run})." if run else ""), ""]
+        if self.summary:
+            lines += [table(["", "Before", "Now", "Change"], self.summary), ""]
         for title, items in (("❌ Problems", self.problems), ("Changes", self.changes), ("⚠️ Worth a look", self.warnings)):
             if items:
                 unique = list(dict.fromkeys(items))
@@ -297,6 +332,8 @@ def main():
     parser.add_argument("results")
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--current", required=True)
+    parser.add_argument("--baseline-name", default="the baseline")
+    parser.add_argument("--current-name", default="this version")
     parser.add_argument("--images")
     parser.add_argument("--run")
     parser.add_argument("--output")
@@ -306,7 +343,7 @@ def main():
     report = Report(args.images)
     for part in ("system", "frontend", "micro"):
         getattr(report, part)(os.path.join(args.results, part))
-    text = report.render(args.baseline, args.current, args.run)
+    text = report.render(args.baseline, args.current, args.run, (args.baseline_name, args.current_name))
     if args.output:
         with open(args.output, "w", encoding="utf-8") as file:
             file.write(text)

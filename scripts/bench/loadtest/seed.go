@@ -11,7 +11,6 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -98,6 +97,12 @@ func seed(args []string) error {
 		m.Ingestion[signal.name] = result
 		fmt.Printf("%-8s sent=%d stored=%d in %.1fs (%.0f/s) errors=%d\n", signal.name, result.Sent, result.Stored, result.Seconds, result.PerSec, result.Errors)
 	}
+
+	started := time.Now()
+	if err := s.settle(3 * time.Minute); err != nil {
+		return err
+	}
+	fmt.Printf("merged the stored parts in %.1fs\n", time.Since(started).Seconds())
 
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -190,19 +195,57 @@ func (s *seeder) post(path string, message proto.Message) error {
 }
 
 func (s *seeder) count(table string) (int64, error) {
-	response, err := http.Get(s.clickhouse + "/?query=" + url.QueryEscape("SELECT count() FROM "+table))
+	text, err := s.query("SELECT count() FROM " + table)
 	if err != nil {
 		return 0, err
+	}
+	return strconv.ParseInt(text, 10, 64)
+}
+
+// settle merges all parts of each partition. Otherwise ClickHouse merges them
+// during the test, and the version that runs later looks faster.
+func (s *seeder) settle(timeout time.Duration) error {
+	const unmerged = `SELECT DISTINCT database || '.' || table FROM (
+		SELECT database, table FROM system.parts
+		WHERE active AND startsWith(database, 'signoz_')
+		GROUP BY database, table, partition_id HAVING count() > 1
+	) ORDER BY 1 FORMAT TSV`
+
+	deadline := time.Now().Add(timeout)
+	for {
+		tables, err := s.query(unmerged)
+		if err != nil {
+			return err
+		}
+		if tables == "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("clickhouse did not merge the parts of: %s", strings.Join(strings.Fields(tables), ", "))
+		}
+		for _, table := range strings.Fields(tables) {
+			if _, err := s.query("OPTIMIZE TABLE " + table + " FINAL"); err != nil {
+				return err
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func (s *seeder) query(sql string) (string, error) {
+	response, err := http.Post(s.clickhouse, "text/plain", strings.NewReader(sql))
+	if err != nil {
+		return "", err
 	}
 	defer response.Body.Close()
 	text, err := io.ReadAll(response.Body)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	if response.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("clickhouse: %s", text)
+		return "", fmt.Errorf("clickhouse: %s", text)
 	}
-	return strconv.ParseInt(strings.TrimSpace(string(text)), 10, 64)
+	return strings.TrimSpace(string(text)), nil
 }
 
 func (s *seeder) traces(n int) (batches []batch, small, large string) {

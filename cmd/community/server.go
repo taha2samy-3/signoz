@@ -174,5 +174,10 @@ func runServer(ctx context.Context, config signoz.Config, logger *slog.Logger) e
 		return err
 	}
 
+	if err := signoz.SQLStore.SQLDB().Close(); err != nil {
+		logger.ErrorContext(ctx, "failed to close the sql database", errors.Attr(err))
+		return err
+	}
+
 	return nil
 }

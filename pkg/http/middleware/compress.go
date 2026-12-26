@@ -3,15 +3,23 @@ package middleware
 import (
 	"net/http"
 
-	gorillahandlers "github.com/gorilla/handlers"
+	"github.com/klauspost/compress/gzhttp"
 )
 
-type Compress struct{}
+type Compress struct {
+	wrap func(http.Handler) http.HandlerFunc
+}
 
+// NewCompress compresses responses of 1 KiB and more with pooled gzip writers.
 func NewCompress() *Compress {
-	return &Compress{}
+	wrap, err := gzhttp.NewWrapper(gzhttp.EnableZstd(false))
+	if err != nil {
+		panic(err)
+	}
+
+	return &Compress{wrap: wrap}
 }
 
 func (middleware *Compress) Wrap(next http.Handler) http.Handler {
-	return gorillahandlers.CompressHandler(next)
+	return middleware.wrap(next)
 }
