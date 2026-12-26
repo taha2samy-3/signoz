@@ -1,0 +1,174 @@
+# CI for this community fork.
+#
+# The upstream workflows depend on private SigNoz infrastructure (the
+# signoz/primus repository, GitHub App secrets, Docker Hub and GoReleaser Pro
+# credentials), so they cannot run in a fork. This workflow needs no secrets.
+name: community-ci
+
+on:
+  push:
+    branches:
+      - community-plus
+  pull_request:
+    branches:
+      - community-plus
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27"
+  NODE_VERSION: "22"
+  PNPM_VERSION: "10"
+
+jobs:
+  license-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: no enterprise-licensed code
+        run: |
+          if [ -e ee ] || [ -e cmd/enterprise ]; then
+            echo "::error::ee/ and cmd/enterprise/ are under the SigNoz Enterprise License and must not be in this fork"
+            exit 1
+          fi
+          if grep -rn --include='*.go' '"github.com/SigNoz/signoz/ee/' .; then
+            echo "::error::found an import of enterprise-licensed code"
+            exit 1
+          fi
+
+  go-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l cmd pkg)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+
+  go-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: test
+        shell: bash
+        run: |
+          set -euo pipefail
+          go list ./... > packages.txt
+          awk -v s="${{ matrix.shard }}" 'NR % 4 == s' packages.txt > shard.txt
+          echo "running $(wc -l < shard.txt) of $(wc -l < packages.txt) packages"
+          xargs go test -race < shard.txt
+
+  go-generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: generated files are up to date
+        run: |
+          go run ./cmd/community generate openapi
+          go run ./cmd/community generate authz
+          go run ./cmd/community generate config web-settings
+          go run ./cmd/community generate config transaction-groups
+          git diff --stat --exit-code
+
+  js-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tsc
+            run: pnpm exec tsc --noEmit
+          - name: lint
+            run: pnpm lint
+          - name: fmt
+            run: pnpm fmt
+    name: js-${{ matrix.name }}
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
+
+  js-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm jest --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: build community image (not pushed)
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: make docker-build-community-amd64

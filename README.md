@@ -1,3 +1,7 @@
+> [!NOTE]
+> **This is an unofficial community fork of [SigNoz](https://github.com/SigNoz/signoz).** It is not affiliated with, endorsed by, or supported by SigNoz Inc. "SigNoz" is the name of the upstream project.
+> It is based on the MIT-licensed part of SigNoz `v0.157.2`. The enterprise-licensed directories (`ee/` and `cmd/enterprise/`) have been removed, and additions here are written independently of them.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/signoz-hero-dark.png" width="900">

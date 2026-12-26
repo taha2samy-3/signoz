@@ -273,5 +273,5 @@ gen-mocks:
 
 .PHONY: gen-openapi-specs
 gen-openapi-specs:
-	@go run cmd/enterprise/*.go generate openapi
+	@go run cmd/community/*.go generate openapi
 	cd frontend && pnpm generate:api && cd -
