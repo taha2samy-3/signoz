@@ -241,6 +241,11 @@ func (store *store) DeleteUser(ctx context.Context, orgID string, id string) err
 		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to delete reset password request")
 	}
 
+	// delete factor totp
+	if err := deleteFactorTOTP(ctx, tx, id); err != nil {
+		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to delete factor totp")
+	}
+
 	// delete factor password
 	_, err = tx.NewDelete().
 		Model(new(types.FactorPassword)).
@@ -307,6 +312,11 @@ func (store *store) SoftDeleteUser(ctx context.Context, orgID string, id string)
 		Exec(ctx)
 	if err != nil {
 		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to delete reset password request")
+	}
+
+	// delete factor totp
+	if err := deleteFactorTOTP(ctx, tx, id); err != nil {
+		return errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to delete factor totp")
 	}
 
 	// delete factor password
@@ -628,6 +638,24 @@ func (store *store) GetUsersByOrgIDAndRoleID(ctx context.Context, orgID valuer.U
 	}
 
 	return users, nil
+}
+
+func deleteFactorTOTP(ctx context.Context, db bun.IDB, userID string) error {
+	_, err := db.
+		NewDelete().
+		Model(new(types.FactorTOTPRecoveryCode)).
+		Where("factor_totp_id IN (?)", db.NewSelect().Model(new(types.FactorTOTP)).Column("id").Where("user_id = ?", userID)).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.
+		NewDelete().
+		Model(new(types.FactorTOTP)).
+		Where("user_id = ?", userID).
+		Exec(ctx)
+	return err
 }
 
 func (store *store) compileListFilter(query string) (*sqlcompiler.Compiled, error) {

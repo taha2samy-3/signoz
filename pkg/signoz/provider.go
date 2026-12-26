@@ -39,6 +39,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/modules/serviceaccount"
 	"github.com/SigNoz/signoz/pkg/modules/session/implsession"
 	"github.com/SigNoz/signoz/pkg/modules/tag"
+	"github.com/SigNoz/signoz/pkg/modules/totp/impltotp"
 	"github.com/SigNoz/signoz/pkg/modules/user"
 	"github.com/SigNoz/signoz/pkg/modules/user/impluser"
 	"github.com/SigNoz/signoz/pkg/pprof"
@@ -284,6 +285,7 @@ func NewSQLMigrationProviderFactories(
 		sqlmigration.NewAddAuthClientTuplesFactory(sqlstore),
 		sqlmigration.NewAddLogPipelineTuplesFactory(sqlstore),
 		sqlmigration.NewMigrateLogPipelineTuplesFactory(sqlstore),
+		sqlmigration.NewAddFactorTOTPFactory(sqlstore, sqlschema),
 	)
 }
 
@@ -358,6 +360,7 @@ func NewAPIServerProviderFactories(orgGetter organization.Getter, authz authz.Au
 			implsession.NewHandler(modules.Session, globalConfig),
 			implauthdomain.NewHandler(modules.AuthDomain),
 			modules.AuthDomain,
+			impltotp.NewHandler(modules.TOTP),
 			handlers.AuthClientHandler,
 			implpreference.NewHandler(modules.Preference),
 			handlers.Global,
