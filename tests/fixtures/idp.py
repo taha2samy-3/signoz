@@ -19,8 +19,10 @@ from fixtures.auth import USER_ADMIN_EMAIL, USER_ADMIN_PASSWORD
 from fixtures.keycloak import IDP_ROOT_PASSWORD, IDP_ROOT_USERNAME
 
 # Keycloak is on localhost. With SigNoz on another host the SAML response is a
-# cross-site POST, which leaves out the SameSite cookie, as in production.
-SAML_HOST = "127.0.0.1"
+# cross-site POST, which leaves out the SameSite cookie, as in production. Not
+# 127.0.0.1: keycloak parses the entity ID as a URI, so host:port cannot start
+# with a digit. Only the browser resolves this name.
+SAML_HOST = "signoz.localhost"
 
 
 def saml_entity_id(signoz: types.SigNoz) -> str:
