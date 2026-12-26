@@ -1,26 +1,9 @@
 // Package oidccallbackauthn logs users in with any OpenID Connect provider,
 // using the authorization code flow.
 //
-// # How a callback is tied to the login that caused it
-//
-// LoginURL can only return a URL, so what a login needs to remember is stored on
-// the server: an authtypes.LoginAttempt with the auth domain, the site to return
-// to, the nonce, the PKCE verifier and the browser ID. It is stored in the cache
-// under a random state, and only the state, the nonce and the hash of the
-// verifier leave the server.
-//
-//   - Forged or replayed state: the state has no content, it is only a key. A
-//     state that was not issued here is not found, and the callback reads and
-//     deletes the attempt in one step, so it works once and expires after
-//     authtypes.LoginAttemptTTL.
-//   - Login CSRF, where a victim is made to open the callback of an attacker's
-//     login: the session handler puts a random browser ID in an HttpOnly cookie
-//     when it hands out the login URL. The callback needs the same cookie.
-//   - Stolen or injected code: the provider only exchanges the code for the PKCE
-//     verifier (S256), and the ID token must contain the nonce.
-//
-// With more than one replica the cache must be shared (the redis provider), as
-// for the OAuth consent flow of the session module.
+// A callback is tied to the login that caused it by callbackauthn.LoginAttempts. In
+// addition, a stolen or injected code is useless: the provider only exchanges the code
+// for the PKCE verifier (S256), and the ID token must contain the nonce.
 package oidccallbackauthn
 
 import (
@@ -30,19 +13,18 @@ import (
 	"net/url"
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
 	"github.com/SigNoz/signoz/pkg/authn"
+	"github.com/SigNoz/signoz/pkg/authn/callbackauthn"
 	"github.com/SigNoz/signoz/pkg/cache"
 	"github.com/SigNoz/signoz/pkg/errors"
 	"github.com/SigNoz/signoz/pkg/factory"
 	"github.com/SigNoz/signoz/pkg/global"
 	"github.com/SigNoz/signoz/pkg/http/client"
 	"github.com/SigNoz/signoz/pkg/types/authtypes"
-	"github.com/SigNoz/signoz/pkg/types/cachetypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
 )
 
@@ -52,19 +34,16 @@ const (
 
 var (
 	scopes []string = []string{oidc.ScopeOpenID, "email", "profile"}
-
-	// The auth domain, and so the org, is only known after the attempt is read.
-	emptyOrgID valuer.UUID = valuer.UUID{}
 )
 
 var _ authn.CallbackAuthN = (*AuthN)(nil)
 
 type AuthN struct {
-	store        authtypes.AuthNStore
-	cache        cache.Cache
-	settings     factory.ScopedProviderSettings
-	httpClient   *http.Client
-	globalConfig global.Config
+	store         authtypes.AuthNStore
+	loginAttempts *callbackauthn.LoginAttempts
+	settings      factory.ScopedProviderSettings
+	httpClient    *http.Client
+	globalConfig  global.Config
 }
 
 func New(ctx context.Context, store authtypes.AuthNStore, cache cache.Cache, providerSettings factory.ProviderSettings, globalConfig global.Config) (*AuthN, error) {
@@ -76,11 +55,11 @@ func New(ctx context.Context, store authtypes.AuthNStore, cache cache.Cache, pro
 	}
 
 	return &AuthN{
-		store:        store,
-		cache:        cache,
-		settings:     settings,
-		httpClient:   httpClient.Client(),
-		globalConfig: globalConfig,
+		store:         store,
+		loginAttempts: callbackauthn.NewLoginAttempts(cache),
+		settings:      settings,
+		httpClient:    httpClient.Client(),
+		globalConfig:  globalConfig,
 	}, nil
 }
 
@@ -90,18 +69,13 @@ func (a *AuthN) LoginURL(ctx context.Context, siteURL *url.URL, authDomain *auth
 		return "", err
 	}
 
-	browserID, err := authtypes.BrowserIDFromContext(ctx)
-	if err != nil {
-		return "", err
-	}
-
 	provider, err := a.newProvider(ctx, oidcConfig)
 	if err != nil {
 		return "", err
 	}
 
-	state, attempt := authtypes.NewLoginAttempt(authDomain.StorableAuthDomain().ID, siteURL, browserID)
-	if err := a.cache.Set(ctx, emptyOrgID, loginAttemptCacheKey(state), attempt, authtypes.LoginAttemptTTL); err != nil {
+	state, attempt, err := a.loginAttempts.Start(ctx, authDomain.StorableAuthDomain().ID, siteURL)
+	if err != nil {
 		return "", err
 	}
 
@@ -114,7 +88,7 @@ func (a *AuthN) LoginURL(ctx context.Context, siteURL *url.URL, authDomain *auth
 
 func (a *AuthN) HandleCallback(ctx context.Context, query url.Values) (*authtypes.CallbackIdentity, error) {
 	// Nothing else in the query can be trusted before this.
-	attempt, err := a.consumeLoginAttempt(ctx, query.Get("state"))
+	attempt, err := a.loginAttempts.Consume(ctx, query.Get("state"))
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +131,7 @@ func (a *AuthN) HandleCallback(ctx context.Context, query url.Values) (*authtype
 		return nil, err
 	}
 
-	email, err := a.getEmail(ctx, claims, oidcConfig, authDomain.StorableAuthDomain().Name)
+	email, err := a.getEmail(ctx, claims, oidcConfig, authDomain)
 	if err != nil {
 		return nil, err
 	}
@@ -176,34 +150,6 @@ func (a *AuthN) ProviderInfo(ctx context.Context, authDomain *authtypes.AuthDoma
 	return &authtypes.AuthNProviderInfo{
 		RelayStatePath: nil,
 	}
-}
-
-// consumeLoginAttempt returns the login that state belongs to, at most once.
-func (a *AuthN) consumeLoginAttempt(ctx context.Context, state string) (*authtypes.LoginAttempt, error) {
-	attempt := new(authtypes.LoginAttempt)
-	if err := a.cache.GetAndDelete(ctx, emptyOrgID, loginAttemptCacheKey(state), attempt); err != nil {
-		if errors.Ast(err, errors.TypeNotFound) {
-			return nil, errors.New(errors.TypeInvalidInput, authtypes.ErrCodeInvalidState, "oidc: the login has expired or was already used, please log in again")
-		}
-
-		return nil, err
-	}
-
-	if attempt.IsExpired() {
-		return nil, errors.New(errors.TypeInvalidInput, authtypes.ErrCodeInvalidState, "oidc: the login has expired or was already used, please log in again")
-	}
-
-	browserID, err := authtypes.BrowserIDFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if !attempt.VerifyBrowserID(browserID) {
-		a.settings.Logger().ErrorContext(ctx, "oidc: callback from a different browser", slog.String("domain_id", attempt.DomainID.StringValue()))
-		return nil, errors.New(errors.TypeInvalidInput, authtypes.ErrCodeInvalidState, "oidc: the login was not started in this browser")
-	}
-
-	return attempt, nil
 }
 
 // verifyResponseIssuer checks the optional iss parameter of the callback (RFC 9207). All
@@ -292,7 +238,7 @@ func (a *AuthN) getClaims(ctx context.Context, code string, siteURL *url.URL, at
 	return claimSources{idTokenClaims, userInfoClaims}, nil
 }
 
-func (a *AuthN) getEmail(ctx context.Context, claims claimSources, oidcConfig authtypes.OIDCConfig, domainName string) (valuer.Email, error) {
+func (a *AuthN) getEmail(ctx context.Context, claims claimSources, oidcConfig authtypes.OIDCConfig, authDomain *authtypes.AuthDomain) (valuer.Email, error) {
 	rawEmail := claims.getString(oidcConfig.ClaimMapping.Email)
 	if rawEmail == "" {
 		a.settings.Logger().ErrorContext(ctx, "oidc: no email in claims", slog.String("claim", oidcConfig.ClaimMapping.Email))
@@ -310,9 +256,9 @@ func (a *AuthN) getEmail(ctx context.Context, claims claimSources, oidcConfig au
 	}
 
 	// The provider is only trusted for the domain it is configured for.
-	if _, emailDomain, _ := strings.Cut(email.StringValue(), "@"); !strings.EqualFold(emailDomain, domainName) {
-		a.settings.Logger().ErrorContext(ctx, "oidc: unexpected email domain", slog.String("expected", domainName), slog.String("actual", emailDomain))
-		return valuer.Email{}, errors.Newf(errors.TypeForbidden, errors.CodeForbidden, "oidc: the email does not belong to the domain %q", domainName)
+	if !authDomain.HasEmail(email) {
+		a.settings.Logger().ErrorContext(ctx, "oidc: unexpected email domain", slog.String("expected", authDomain.StorableAuthDomain().Name), slog.String("email", email.StringValue()))
+		return valuer.Email{}, errors.Newf(errors.TypeForbidden, errors.CodeForbidden, "oidc: the email does not belong to the domain %q", authDomain.StorableAuthDomain().Name)
 	}
 
 	return email, nil
@@ -380,8 +326,4 @@ func expectedIssuer(oidcConfig authtypes.OIDCConfig) string {
 
 func nonEmpty(values ...string) []string {
 	return slices.DeleteFunc(values, func(value string) bool { return value == "" })
-}
-
-func loginAttemptCacheKey(state string) string {
-	return "login_attempt::" + cachetypes.NewSha1CacheKey(state)
 }
