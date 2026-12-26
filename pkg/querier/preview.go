@@ -55,7 +55,7 @@ func (q *querier) QueryRangePreview(
 		}
 
 		env := []qbtypes.QueryEnvelope{req.CompositeQuery.Queries[idx]}
-		ps.Warnings = append(ps.Warnings, q.adjustStepInterval(env, req.Start, req.End)...)
+		ps.Warnings = append(ps.Warnings, q.adjustStepInterval(env, req.Start, req.End, q.fetchReportingIntervals(ctx, orgID, env, req.Start, req.End))...)
 
 		missingMetricQueries, metricWarnings, mErr := q.resolveMetricMetadata(ctx, orgID, env, req.Start, req.End, req.RequestType)
 		if mErr != nil {

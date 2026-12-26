@@ -130,15 +130,22 @@ func RecommendedStepIntervalForMetric(start, end uint64) uint64 {
 	return recommended
 }
 
-func MinAllowedStepIntervalForMetric(start, end uint64) uint64 {
+// MinAllowedStepIntervalForMetric goes below a minute only on short ranges, where
+// raw samples are read, and never below reportingInterval: a bucket without a
+// sample of every series gives wrong sums. A zero reportingInterval is unknown.
+func MinAllowedStepIntervalForMetric(start, end uint64, reportingInterval time.Duration) uint64 {
 	start = ToNanoSecs(start)
 	end = ToNanoSecs(end)
 
 	step := (end - start) / RecommendedNumberOfPoints / 1e9
 
-	// TODO(srikanthccv): make this make use of the reporting frequency and remove the 60
 	if step < 60 {
-		return 60
+		if reportingInterval <= 0 {
+			return 60
+		}
+		// round first: samples arrive some milliseconds early or late
+		reportingSecs := uint64(math.Ceil(math.Round(reportingInterval.Seconds())/5) * 5)
+		return min(max(MinAllowedStepInterval(start, end), reportingSecs), 60)
 	}
 
 	// return the nearest lower multiple of 60
