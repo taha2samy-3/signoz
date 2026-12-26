@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +151,52 @@ func TestTotalAlloc(t *testing.T) {
 	body = "404 page not found"
 	if _, err := totalAlloc(server.URL); err == nil {
 		t.Fatal("expected an error")
+	}
+}
+
+func fakeClickHouse(t *testing.T, answer func(sql string) (int, string)) *seeder {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sql, _ := io.ReadAll(r.Body)
+		status, text := answer(string(sql))
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, text)
+	}))
+	t.Cleanup(server.Close)
+	return &seeder{clickhouse: server.URL}
+}
+
+func TestSettleMergesUntilOnePartIsLeft(t *testing.T) {
+	left := map[string]int{"signoz_logs.logs_v2": 2, "signoz_traces.signoz_index_v3": 1}
+	s := fakeClickHouse(t, func(sql string) (int, string) {
+		if table, ok := strings.CutPrefix(sql, "OPTIMIZE TABLE "); ok {
+			left[strings.TrimSuffix(table, " FINAL")]--
+			return http.StatusOK, ""
+		}
+		var tables string
+		for table, rounds := range left {
+			if rounds > 0 {
+				tables += table + "\n"
+			}
+		}
+		return http.StatusOK, tables
+	})
+	if err := s.settle(time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	for table, rounds := range left {
+		if rounds != 0 {
+			t.Errorf("%s: %d merges left", table, rounds)
+		}
+	}
+}
+
+func TestSettleFails(t *testing.T) {
+	s := fakeClickHouse(t, func(string) (int, string) { return http.StatusOK, "signoz_logs.logs_v2\n" })
+	if err := s.settle(0); err == nil || !strings.Contains(err.Error(), "signoz_logs.logs_v2") {
+		t.Errorf("timeout: %v", err)
+	}
+	s = fakeClickHouse(t, func(string) (int, string) { return http.StatusInternalServerError, "broken" })
+	if err := s.settle(time.Minute); err == nil || !strings.Contains(err.Error(), "broken") {
+		t.Errorf("failed query: %v", err)
 	}
 }
