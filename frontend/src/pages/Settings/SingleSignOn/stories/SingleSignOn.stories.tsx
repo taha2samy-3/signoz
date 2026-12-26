@@ -87,6 +87,12 @@ export const ProviderSelectorOpen: Story = {
 	play: openProviderSelector,
 };
 
+/** Interaction: the community build offers Google and OIDC, but not SAML. */
+export const ProviderSelectorCommunity: Story = {
+	args: { license: 'community' },
+	play: openProviderSelector,
+};
+
 /** Interaction: advanced role mappings expand from a configured identity provider. */
 export const RoleMappingsExpanded: Story = {
 	play: expandRoleMappings,

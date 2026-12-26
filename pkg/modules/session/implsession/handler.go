@@ -18,6 +18,9 @@ import (
 	"github.com/gorilla/mux"
 )
 
+// browserIDCookieName names the cookie that ties an OIDC login to the browser that started it.
+const browserIDCookieName = "signoz_oidc_browser"
+
 type handler struct {
 	module       session.Module
 	globalConfig global.Config
@@ -43,10 +46,22 @@ func (handler *handler) GetSessionContext(rw http.ResponseWriter, req *http.Requ
 		return
 	}
 
-	sessionContext, err := handler.module.GetSessionContext(ctx, email, siteURL)
+	// Reuse the ID of an earlier login, so that logins started in two tabs both work.
+	browserID := handler.getBrowserID(req)
+	if browserID == "" {
+		browserID = authtypes.NewBrowserID()
+	}
+
+	sessionContext, err := handler.module.GetSessionContext(authtypes.NewContextWithBrowserID(ctx, browserID), email, siteURL)
 	if err != nil {
 		render.Error(rw, err)
 		return
+	}
+
+	if sessionContext.HasCallbackAuthN(authtypes.AuthNProviderOIDC) {
+		http.SetCookie(rw, handler.newBrowserIDCookie(browserID, req.TLS != nil || siteURL.Scheme == "https"))
+		// The login URLs work once.
+		rw.Header().Set("Cache-Control", "no-store")
 	}
 
 	render.Success(rw, http.StatusOK, sessionContext)
@@ -109,6 +124,8 @@ func (handler *handler) CreateSessionByOIDCCallback(rw http.ResponseWriter, req 
 	ctx, cancel := context.WithTimeout(req.Context(), 15*time.Second)
 	defer cancel()
 
+	ctx = authtypes.NewContextWithBrowserID(ctx, handler.getBrowserID(req))
+
 	values := req.URL.Query()
 	redirectURL, err := handler.module.CreateCallbackAuthNSession(ctx, authtypes.AuthNProviderOIDC, values)
 	if err != nil {
@@ -161,6 +178,28 @@ func (handler *handler) DeleteSession(rw http.ResponseWriter, req *http.Request)
 	}
 
 	render.Success(rw, http.StatusNoContent, nil)
+}
+
+func (handler *handler) getBrowserID(req *http.Request) string {
+	cookie, err := req.Cookie(browserIDCookieName)
+	if err != nil || !authtypes.IsBrowserID(cookie.Value) {
+		return ""
+	}
+
+	return cookie.Value
+}
+
+func (handler *handler) newBrowserIDCookie(browserID string, secure bool) *http.Cookie {
+	return &http.Cookie{
+		Name:     browserIDCookieName,
+		Value:    browserID,
+		Path:     handler.globalConfig.ExternalPathTrailing(),
+		MaxAge:   int(authtypes.LoginAttemptTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   secure,
+		// Lax, not Strict: the callback is a navigation that comes from the site of the provider.
+		SameSite: http.SameSiteLaxMode,
+	}
 }
 
 func (handler *handler) getRedirectURLFromErr(err error) string {

@@ -1,6 +1,7 @@
+import json
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 from xml.etree import ElementTree
 
 import pytest
@@ -634,21 +635,43 @@ def get_oidc_domain(signoz: types.SigNoz, admin_token: str) -> dict:
     )
 
 
-def perform_oidc_login(
-    signoz: types.SigNoz,  # pylint: disable=unused-argument
+def open_oidc_login(
+    signoz: types.SigNoz,
     idp: types.TestContainerIDP,
     driver: webdriver.Chrome,
-    get_session_context: Callable[[str], str],
+    email: str,
+    base_path: str = "",
+) -> None:
+    """
+    Start an OIDC login in the browser and stop at the login page of the idp.
+
+    The session context is fetched by the browser, as the frontend does: it sets
+    the cookie that ties the login to this browser.
+    """
+    query = urlencode({"email": email, "ref": signoz.self.host_configs["8080"].base()})
+    driver.get(signoz.self.host_configs["8080"].get(f"{base_path}/api/v2/sessions/context?{query}"))
+    session_context = json.loads(driver.find_element(By.TAG_NAME, "pre").text)["data"]
+
+    assert len(session_context["orgs"]) == 1
+    assert len(session_context["orgs"][0]["authNSupport"]["callback"]) == 1, session_context
+
+    # change the url to the external resolvable hostname of the idp
+    parsed_url = urlparse(session_context["orgs"][0]["authNSupport"]["callback"][0]["url"])
+    driver.get(f"{idp.container.host_configs['6060'].get(parsed_url.path)}?{parsed_url.query}")
+
+
+def perform_oidc_login(
+    signoz: types.SigNoz,
+    idp: types.TestContainerIDP,
+    driver: webdriver.Chrome,
     idp_login: Callable[[str, str], None],  # pylint: disable=redefined-outer-name
     email: str,
     password: str,
 ) -> None:
-    session_context = get_session_context(email)
-    url = session_context["orgs"][0]["authNSupport"]["callback"][0]["url"]
-    parsed_url = urlparse(url)
-    actual_url = f"{idp.container.host_configs['6060'].get(parsed_url.path)}?{parsed_url.query}"
-    driver.get(actual_url)
+    open_oidc_login(signoz, idp, driver, email)
     idp_login(email, password)
+
+    assert "callbackauthnerr" not in driver.current_url, driver.current_url
 
 
 def get_saml_domain(signoz: types.SigNoz, admin_token: str) -> dict:
