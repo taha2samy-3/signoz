@@ -26,8 +26,9 @@ export const checkVersionState = (
 	currentVersion: string,
 	latestVersion: string,
 ): boolean => {
-	const versionCore = currentVersion?.split('-')[0];
-	return stripVersionPrefix(versionCore) === stripVersionPrefix(latestVersion);
+	const current = stripVersionPrefix(currentVersion);
+	const latest = stripVersionPrefix(latestVersion);
+	return current === latest || current.split('-')[0] === latest;
 };
 
 // list of forbidden tags to remove in dompurify

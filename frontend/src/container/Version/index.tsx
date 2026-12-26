@@ -9,7 +9,7 @@ import { AppState } from 'store/reducers';
 import AppReducer from 'types/reducer/app';
 import { checkVersionState } from 'utils/app';
 
-import { githubReleaseURL } from './constant';
+import { githubReleaseURL, upgradeGuideURL } from './constant';
 
 import './Version.styles.scss';
 
@@ -104,7 +104,7 @@ function Version(): JSX.Element {
 					{!isError && !isLatestVersion && (
 						<div className="version-page-upgrade-container">
 							<Button
-								href="https://signoz.io/docs/opentelemetry-collection-agents/docker/overview/"
+								href={upgradeGuideURL}
 								target="_blank"
 								type="primary"
 								className="periscope-btn primary"

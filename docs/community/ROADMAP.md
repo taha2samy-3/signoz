@@ -15,7 +15,7 @@ How the list was made (December 2026):
 | Fork from `v0.157.2` without enterprise code | S | Done |
 | CI that needs no secrets | S | Done |
 | [Benchmarks and flame graphs](benchmarks.md) for the server under load, ClickHouse, the frontend and Go functions, reported on every pull request | M | Done |
-| Publish a Docker image to GitHub Container Registry, under a name other than SigNoz | S | Planned |
+| [Docker image and Compose file](install.md), published with every release under a name other than SigNoz | S | Done |
 
 ### Server performance
 
