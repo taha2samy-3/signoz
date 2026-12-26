@@ -92,7 +92,9 @@ describe('explorerViews on the logs explorer', () => {
 
 		expect(view.query?.compositeQuery).toMatchObject({
 			queries: [
-				{ spec: { filter: { expression: `${EXPRESSION} id <= 'log-1'` } } },
+				{
+					spec: { filter: { expression: `(${EXPRESSION}) AND id <= 'log-1'` } },
+				},
 			],
 		});
 	});
