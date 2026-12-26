@@ -9,7 +9,7 @@ import pytest
 import requests
 from keycloak import KeycloakAdmin
 from selenium import webdriver
-from selenium.common.exceptions import WebDriverException
+from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.wait import WebDriverWait
@@ -399,7 +399,11 @@ def idp_login(driver: webdriver.Chrome) -> Callable[[str, str], None]:
             except WebDriverException:
                 return False
 
-        wait.until(_left_idp)
+        try:
+            wait.until(_left_idp)
+        except TimeoutException as err:
+            page = driver.find_element(By.TAG_NAME, "body").text
+            raise AssertionError(f"still on {driver.current_url}: {page!r}, console: {driver.get_log('browser')}") from err
 
     return _idp_login
 
