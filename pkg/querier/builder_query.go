@@ -248,11 +248,7 @@ func (q *builderQuery[T]) isWindowList() bool {
 	}
 
 	if q.spec.Signal == telemetrytypes.SignalLogs {
-		// logs require timestamp,id with identical direction
-		if len(q.spec.Order) != 2 || q.spec.Order[1].Key.Name != "id" ||
-			q.spec.Order[1].Direction != q.spec.Order[0].Direction {
-			return false
-		}
+		return q.spec.IsLogsListByTime()
 	}
 	return true
 }
@@ -546,7 +542,15 @@ func (q *builderQuery[T]) executeWindowList(ctx context.Context) (*qbtypes.Resul
 	fromMS, toMS := q.fromMS, q.toMS
 
 	// Adjust [fromMS,toMS] window if a cursor was supplied
-	if cur := strings.TrimSpace(q.spec.Cursor); cur != "" {
+	if cursor, ok := q.spec.LogsCursor(); ok {
+		// The statement skips the rows of this millisecond that were already returned.
+		cursorMS := cursor.TimestampNS / uint64(time.Millisecond)
+		if isAsc {
+			fromMS = max(fromMS, cursorMS)
+		} else {
+			toMS = min(toMS, cursorMS+1)
+		}
+	} else if cur := strings.TrimSpace(q.spec.Cursor); cur != "" {
 		if ts, err := decodeCursor(cur); err == nil {
 			if isAsc {
 				if uint64(ts) >= fromMS {
@@ -660,8 +664,12 @@ func (q *builderQuery[T]) executeWindowList(ctx context.Context) (*qbtypes.Resul
 
 	nextCursor := ""
 	if len(rows) == reqLimit {
-		lastTS := rows[len(rows)-1].Timestamp.UnixMilli()
-		nextCursor = encodeCursor(lastTS)
+		last := rows[len(rows)-1]
+		if id, ok := last.Data["id"].(string); ok && q.spec.Signal == telemetrytypes.SignalLogs {
+			nextCursor = qbtypes.LogsCursor{TimestampNS: uint64(last.Timestamp.UnixNano()), ID: id}.String()
+		} else {
+			nextCursor = encodeCursor(last.Timestamp.UnixMilli())
+		}
 	}
 
 	return &qbtypes.Result{

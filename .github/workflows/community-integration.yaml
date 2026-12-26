@@ -52,6 +52,8 @@ jobs:
             args: integration/tests/rootuser/
           - suite: preference
             args: integration/tests/preference/
+          - suite: querierlogs
+            args: integration/tests/querierlogs/
     name: ${{ matrix.suite }}
     defaults:
       run:

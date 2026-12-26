@@ -11,6 +11,8 @@ import { v4 as uuid } from 'uuid';
 type SetupPaginationQueryDataParamsV2 = {
 	page: number;
 	pageSize: number;
+	/** The `nextCursor` of the previous page. Takes the place of the offset. */
+	cursor?: string;
 };
 
 type SetupPaginationQueryDataV2 = (
@@ -20,11 +22,14 @@ type SetupPaginationQueryDataV2 = (
 export const getPaginationQueryDataV2: SetupPaginationQueryDataV2 = ({
 	page,
 	pageSize,
+	cursor,
 }) => {
-	const offset = (page - 1) * pageSize;
+	if (cursor) {
+		return { offset: 0, pageSize, cursor };
+	}
 
 	return {
-		offset,
+		offset: (page - 1) * pageSize,
 		pageSize,
 	};
 };
