@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -211,6 +212,9 @@ func (handler *handler) QueryRawStream(rw http.ResponseWriter, req *http.Request
 		render.Error(rw, errors.Newf(errors.TypeUnsupported, errors.CodeUnsupported, "streaming is not supported"))
 		return
 	}
+	// The compression middleware sends the headers with the first bytes of the
+	// body. A comment opens the stream before the first log arrives.
+	_, _ = io.WriteString(rw, ": connected\n\n")
 	flusher.Flush()
 
 	client := &qbtypes.RawStream{Name: req.RemoteAddr, Logs: make(chan *qbtypes.RawRow, 1000), Done: make(chan *bool), Error: make(chan error)}
