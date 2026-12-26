@@ -1,0 +1,101 @@
+# Roadmap
+
+Phases are in priority order. Size is relative: **S** is a contained change, **M** touches backend and frontend, **L** needs a design document first.
+
+How the list was made (December 2026):
+
+- **Paid upstream**: rows that the [pricing page](https://signoz.io/pricing) marks as unavailable in Community Edition, checked against the stubs in this branch.
+- **Requested**: open issues in the upstream repository, with 👍 counts.
+- **Dynatrace**: capabilities in the public [Dynatrace documentation](https://docs.dynatrace.com/docs/discover-dynatrace/platform) that SigNoz has no equivalent for.
+
+## Phase 0: Foundation
+
+| Item | Size | Status |
+|---|---|---|
+| Fork from `v0.157.2` without enterprise code | S | Done |
+| CI that needs no secrets | S | Done |
+| Go benchmarks with flame graphs | S | Done |
+| Load benchmark: start the server and ClickHouse, send generated logs and traces, run typical queries, then collect server profiles and the slowest ClickHouse queries | M | Planned |
+| Publish a Docker image to GitHub Container Registry, under a name other than SigNoz | S | Planned |
+
+## Phase 1: Login
+
+### 1.1 Generic OpenID Connect (first feature)
+
+Most requested login feature: [#1188](https://github.com/SigNoz/signoz/issues/1188), 31 👍, open since 2022.
+
+Already in the MIT-licensed code: the `OIDCConfig` type with validation, the `/api/v1/complete/oidc` route and handler, domain storage, role mapping, the settings form, and integration tests that log in through Keycloak.
+
+To build:
+
+1. An OIDC provider in `pkg/authn/callbackauthn/oidccallbackauthn`, written from the MIT-licensed Google provider and the [OpenID Connect specification](https://openid.net/specs/openid-connect-core-1_0.html).
+2. Registration in `pkg/signoz/authn.go`.
+3. Frontend: one `samlEnabled` flag currently shows both SAML and OIDC. Split it, so OIDC can be offered without showing a SAML option that does not work.
+4. An image for integration tests built from `cmd/community`, and a CI job for the `callbackauthn` tests. The OIDC tests activate a license first; that step has to go.
+5. A setup guide for Keycloak, Authentik and Microsoft Entra ID.
+
+Done when:
+
+- The existing Keycloak OIDC tests pass without a license.
+- Login is rejected for a wrong issuer, wrong audience, expired token, bad signature, unverified email, and an email outside the configured domain.
+- Nonce and PKCE are used, and `state` cannot be forged or replayed.
+- Google and password login still work.
+
+### 1.2 Other login work
+
+| Item | Size | Source |
+|---|---|---|
+| Trusted-header login behind a proxy such as `oauth2-proxy` or Authelia | M | [#6197](https://github.com/SigNoz/signoz/issues/6197); unmerged upstream [PR #11245](https://github.com/SigNoz/signoz/pull/11245) |
+| Two-factor codes (TOTP) for password login | M | [#13754](https://github.com/SigNoz/signoz/issues/13754) |
+| SAML 2.0 | M | Paid upstream |
+
+## Phase 2: Interface improvements
+
+Checked against the code in this branch. Requests that upstream has already solved, such as moving between logs with the arrow keys and copying a link to a log, are left out.
+
+| Item | Size | Source |
+|---|---|---|
+| Page titles that name the service, metric or saved view, so browser tabs can be told apart | S | [#11640](https://github.com/SigNoz/signoz/issues/11640), 11 👍 |
+| Logs: scrolling with a relative time range can show newer logs on the next page, and duplicate or skip rows | M | [#13776](https://github.com/SigNoz/signoz/issues/13776) |
+| Logs: add a field as a column from the log details | S | [#9473](https://github.com/SigNoz/signoz/issues/9473) |
+| Logs: pin important fields to the top of the log details | S | [#6146](https://github.com/SigNoz/signoz/issues/6146) |
+| Logs: details of very long messages waste space, and may fail to open | S | [#3302](https://github.com/SigNoz/signoz/issues/3302), [#8523](https://github.com/SigNoz/signoz/issues/8523); reproduce first |
+| Live logs: the details panel closes when new logs arrive | S | [#6476](https://github.com/SigNoz/signoz/issues/6476); reproduce first |
+| Allow step intervals under 60 seconds for short time ranges | M | [#7248](https://github.com/SigNoz/signoz/issues/7248), 10 👍 |
+
+## Phase 3: Features that are paid upstream
+
+| Item | Size | State in this branch |
+|---|---|---|
+| Audit log: who changed what | M | Events are already created for API requests, then dropped by a no-op provider. Needs a provider that stores them, and a page to read them |
+| Public dashboards: read-only link | M | Backend methods return "not implemented"; the page exists in the frontend |
+| Custom roles and dashboard-level access ([#9150](https://github.com/SigNoz/signoz/issues/9150), 11 👍) | L | Creating, changing and deleting roles returns "not implemented" |
+| Anomaly detection alerts | L | Rule types exist; there is no evaluation |
+| Ingestion keys with rate limits | L | Every call returns "unsupported". Also needs a gateway in front of the collector |
+
+## Phase 4: Reliability features, inspired by Dynatrace
+
+| Item | Size | Why |
+|---|---|---|
+| Service level objectives with error budget and burn-rate alerts | L | Dynatrace has them; [#658](https://github.com/SigNoz/signoz/issues/658), 8 👍 |
+| Deployment markers on charts, and before/after comparison by `service.version` | M | Dynatrace release monitoring; [#6818](https://github.com/SigNoz/signoz/issues/6818), 11 👍 |
+| Problems view: related alerts grouped into one incident, using the service map | L | Dynatrace Problems and root cause analysis |
+| Forecast alerts, for example "disk full in 3 days" | M | Dynatrace forecasting |
+| Metrics derived from logs, to keep long trends after logs expire | M | Dynatrace converts logs to time series |
+
+## Phase 5: Large projects
+
+Each needs its own design, and probably its own storage.
+
+| Item | Why |
+|---|---|
+| Continuous profiling linked to traces | [#5641](https://github.com/SigNoz/signoz/issues/5641), 32 👍; Dynatrace code-level profiling |
+| Frontend error stack traces with source maps | [#5494](https://github.com/SigNoz/signoz/issues/5494), 28 👍 |
+| Real user monitoring with sessions | Dynatrace RUM. SigNoz can already show web vitals sent through OpenTelemetry |
+| Synthetic checks managed from the interface | Dynatrace Synthetic. HTTP checks already work through the collector, but only by editing its configuration |
+
+## Not planned
+
+- **Session replay**: storage and privacy cost is high, and dedicated open-source tools exist.
+- **Vulnerability analytics**: a different product area.
+- **An agent like OneAgent**: OpenTelemetry already covers instrumentation.

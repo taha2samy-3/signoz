@@ -1,5 +1,7 @@
 > [!NOTE]
 > **This is an unofficial community fork of [SigNoz](https://github.com/SigNoz/signoz).** It is not affiliated with, endorsed by, or supported by SigNoz Inc. "SigNoz" is the name of the upstream project.
+> See [docs/community](docs/community/README.md) for what is different, the roadmap and the benchmarks.
+>
 > It is based on the MIT-licensed part of SigNoz `v0.157.2`. The enterprise-licensed directories (`ee/` and `cmd/enterprise/`) have been removed, and additions here are written independently of them.
 
 <p align="center">

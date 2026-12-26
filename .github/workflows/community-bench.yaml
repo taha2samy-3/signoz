@@ -1,0 +1,110 @@
+# Benchmarks this fork against a baseline and publishes CPU and allocation
+# flame graphs. See docs/community/benchmarks.md.
+name: community-bench
+
+on:
+  push:
+    branches:
+      - community-plus
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - scripts/bench/**
+      - .github/workflows/community-bench.yaml
+  pull_request:
+    branches:
+      - community-plus
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - scripts/bench/**
+      - .github/workflows/community-bench.yaml
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Commit to compare against (full SHA; default: upstream base)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27"
+  # Upstream commit this fork is based on (v0.157.2). Update when syncing.
+  UPSTREAM_BASE: d488844b843d8da66d2232293d4ba4532254be7a
+  FLAMEGRAPH_REF: 41fee1f99f9276008b7cd112fca19dc3ea84ac32
+  BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
+
+jobs:
+  go-bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BASELINE: ${{ inputs.baseline || github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/checkout@v4
+        with:
+          repository: brendangregg/FlameGraph
+          ref: ${{ env.FLAMEGRAPH_REF }}
+          path: .flamegraph
+      - name: check out baseline
+        run: |
+          base="${BASELINE:-$UPSTREAM_BASE}"
+          git fetch --depth=1 origin "$base"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$base"
+          echo "BASELINE=$base" >> "$GITHUB_ENV"
+      # Both runs use the same runner, one after the other, so that the
+      # comparison is not affected by differences between machines.
+      - name: benchmark baseline
+        run: |
+          script="$PWD/scripts/bench/run.sh"
+          cd "$RUNNER_TEMP/baseline"
+          "$script" "$RUNNER_TEMP/bench/baseline"
+      - name: benchmark current
+        run: scripts/bench/run.sh "$RUNNER_TEMP/bench/current"
+      # Profiling slows benchmarks down, so profiles come from a separate run.
+      - name: profile current
+        env:
+          PROFILE: "1"
+          BENCH_COUNT: "1"
+          BENCH_TIME: 1s
+          FLAMEGRAPH_DIR: ${{ github.workspace }}/.flamegraph
+        run: scripts/bench/run.sh "$RUNNER_TEMP/bench/profiles"
+      - name: compare
+        run: |
+          cd "$RUNNER_TEMP/bench"
+          go run "golang.org/x/perf/cmd/benchstat@$BENCHSTAT_VERSION" baseline=baseline/bench.txt current=current/bench.txt | tee benchstat.txt
+          {
+            echo "## Benchmarks vs \`${BASELINE:0:9}\`"
+            echo
+            echo "\`~\` means no statistically significant change. Flame graphs are in the **bench** artifact."
+            echo
+            echo '```'
+            cat benchstat.txt
+            echo '```'
+            for f in profiles/*.top.txt; do
+              echo "<details><summary>$(basename "$f" .top.txt)</summary>"
+              echo
+              echo '```'
+              cat "$f"
+              echo '```'
+              echo "</details>"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: ${{ runner.temp }}/bench
+          retention-days: 30
