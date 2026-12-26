@@ -1,5 +1,7 @@
 import { DataTypes } from 'types/api/queryBuilder/queryAutocompleteResponse';
 
+export const MAX_TOOLTIP_CHARS = 300;
+
 export const RESTRICTED_SELECTED_FIELDS = ['timestamp', 'id'];
 
 // Top-level log fields that can be a column. `timestamp` and `body` always are.
