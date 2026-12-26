@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Dockerfile.integration plus the frontend, for tests that run with --with-web.
+FROM node:22-bookworm AS web
+WORKDIR /src/frontend
+
+ENV CI=1
+ENV NODE_OPTIONS=--max-old-space-size=8192
+
+RUN npm install --global pnpm@10
+
+COPY frontend/ ./
+RUN pnpm install --frozen-lockfile && pnpm build
+
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+
+ARG OS="linux"
+ARG TARGETARCH
+
+ENV CGO_ENABLED=0
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+	go mod download
+
+COPY cmd/ ./cmd/
+COPY pkg/ ./pkg/
+RUN --mount=type=cache,target=/go/pkg/mod \
+	--mount=type=cache,target=/root/.cache/go-build \
+	GOOS=${OS} GOARCH=${TARGETARCH} go build -C cmd/community -tags timetzdata \
+	-ldflags "-s -w -X github.com/SigNoz/signoz/pkg/version.variant=community" \
+	-o /out/signoz
+
+FROM alpine:3.20.3
+WORKDIR /root
+
+RUN apk add --no-cache ca-certificates
+
+COPY --from=build /out/signoz /root/signoz
+COPY templates /root/templates
+COPY --from=web /src/frontend/build /root/web
+
+ENTRYPOINT ["./signoz", "server"]
