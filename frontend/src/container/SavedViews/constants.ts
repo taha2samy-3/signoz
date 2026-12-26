@@ -1,5 +1,8 @@
 import { Copy, Link, PenLine, Trash2 } from '@signozhq/icons';
-import { SavedviewtypesSchemaVersionDTO } from 'api/generated/services/sigNoz.schemas';
+import {
+	SavedviewtypesSchemaVersionDTO,
+	SavedviewtypesSourceDTO,
+} from 'api/generated/services/sigNoz.schemas';
 import { QueryParams } from 'constants/query';
 import ROUTES from 'constants/routes';
 import {
@@ -27,6 +30,15 @@ export const SOURCEPAGE_VS_ROUTES: {
 	metrics: ROUTES.METRICS_EXPLORER_EXPLORER,
 	meter: ROUTES.METER_EXPLORER,
 } as const;
+
+export const SOURCE_PAGE_TITLE: Record<SavedviewtypesSourceDTO, string> = {
+	logs: 'Logs',
+	traces: 'Traces',
+	metrics: 'Metrics',
+	meter: 'Meter',
+	ai_observability: 'AI Observability',
+	audit: 'Audit Logs',
+};
 
 export const MY_VIEW_NAME = 'My view';
 

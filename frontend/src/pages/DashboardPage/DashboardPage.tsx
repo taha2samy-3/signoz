@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useAppParams } from 'lib/router/useAppParams';
 import { Typography } from '@signozhq/ui/typography';
 import logEvent from 'api/common/logEvent';
+import PageTitle from 'components/PageTitle/PageTitle';
 import Spinner from 'components/Spinner';
 import { withAuthZPage } from 'lib/authz/components/withAuthZ/withAuthZPage';
 import {
@@ -39,12 +40,6 @@ function DashboardPage(): JSX.Element {
 		});
 	}, [dashboard]);
 
-	useEffect(() => {
-		if (dashboard) {
-			document.title = dashboard.spec.display.name;
-		}
-	}, [dashboard]);
-
 	if (isLoading) {
 		return <Spinner tip="Loading dashboard..." />;
 	}
@@ -77,7 +72,12 @@ function DashboardPage(): JSX.Element {
 		);
 	}
 
-	return <DashboardContainer dashboard={dashboard} refetch={refetch} />;
+	return (
+		<>
+			<PageTitle name={dashboard.spec.display.name} type="Dashboard" />
+			<DashboardContainer dashboard={dashboard} refetch={refetch} />
+		</>
+	);
 }
 
 // Typed explicitly: the route lazy-loads this, and Loadable needs indexable props.

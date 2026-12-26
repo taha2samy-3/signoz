@@ -12,6 +12,8 @@ import WarningPopover from 'components/WarningPopover/WarningPopover';
 import { initialQueriesMap, PANEL_TYPES } from 'constants/queryBuilder';
 import { REACT_QUERY_KEY } from 'constants/reactQueryKeys';
 import { usePageActions } from 'container/AIAssistant/pageActions/usePageActions';
+import PageTitle from 'components/PageTitle/PageTitle';
+import { useGetSavedViewParams } from 'hooks/saveViews/useGetSavedViewParams';
 import { SavedviewtypesSourceDTO } from 'api/generated/services/sigNoz.schemas';
 import QuickFiltersLayout from 'components/QuickFilters/QuickFiltersLayout/QuickFiltersLayout';
 import { useExplorerAssistantContext } from 'container/AIAssistant/pageContext/hooks/useExplorerAssistantContext';
@@ -72,6 +74,7 @@ function Explorer(): JSX.Element {
 		setIsCancelled(true);
 	}, [queryClient]);
 
+	const { viewKey } = useGetSavedViewParams();
 	const metricNames = useMemo(() => {
 		const currentMetricNames: string[] = [];
 		stagedQuery?.builder.queryData.forEach((query) => {
@@ -302,6 +305,9 @@ function Explorer(): JSX.Element {
 				savedViewProps={{ source: SavedviewtypesSourceDTO.metrics }}
 			>
 				<div className="metrics-explorer-explore-container">
+					{!viewKey && (
+						<PageTitle name={[...new Set(metricNames)].join(', ')} type="Metrics" />
+					)}
 					<div className="explore-header">
 						<div className="explore-header-left-actions">
 							{!showSidebar && (

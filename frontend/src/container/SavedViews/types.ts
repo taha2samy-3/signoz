@@ -2,7 +2,10 @@ import { ReactElement, ReactNode } from 'react';
 import type { Link } from '@signozhq/icons';
 import type { PopoverHandleType } from '@signozhq/ui/popover';
 import type { BrandedPermission } from 'lib/authz/hooks/useAuthZ/types';
+import type { useGetSavedView } from 'api/generated/services/saved-view';
+import type { ErrorType } from 'api/generatedAPIInstance';
 import {
+	RenderErrorResponseDTO,
 	SavedviewtypesSavedViewDTO,
 	SavedviewtypesSourceDTO,
 } from 'api/generated/services/sigNoz.schemas';
@@ -41,6 +44,16 @@ export interface UseLastUsedViewResult {
 	setLastUsedView: (id: string, displayName: string) => void;
 	clearLastUsedView: () => void;
 }
+
+export type UseSavedViewFromUrlResult = Pick<
+	ReturnType<typeof useGetSavedView>,
+	'isLoading' | 'isError'
+> & {
+	error: ErrorType<RenderErrorResponseDTO> | null;
+	viewKey: string;
+	view: SavedviewtypesSavedViewDTO | undefined;
+	isReadDenied: boolean;
+};
 
 export interface UseActiveSavedViewResult {
 	view: SavedviewtypesSavedViewDTO | undefined;

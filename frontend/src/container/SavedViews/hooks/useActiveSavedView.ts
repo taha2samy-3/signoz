@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useGetSavedView } from 'api/generated/services/saved-view';
 import { SavedviewtypesSourceDTO } from 'api/generated/services/sigNoz.schemas';
 import { PANEL_TYPES } from 'constants/queryBuilder';
 import useOptionsMenu from 'container/OptionsMenu/useOptionsMenu';
 import { useGetCompositeQueryParam } from 'hooks/queryBuilder/useGetCompositeQueryParam';
 import { useQueryBuilder } from 'hooks/queryBuilder/useQueryBuilder';
-import { useGetSavedViewParams } from 'hooks/saveViews/useGetSavedViewParams';
-import { buildSavedViewReadPermission } from 'lib/authz/hooks/useAuthZ/permissions/saved-view.permissions';
-import { useAuthZ } from 'lib/authz/hooks/useAuthZ/useAuthZ';
 import {
 	hasPreferences,
 	isPreferenceSourcePage,
@@ -16,11 +12,13 @@ import { toAPIError } from 'utils/errorUtils';
 
 import { UseActiveSavedViewResult } from '../types';
 import { hasUnsavedViewChanges } from '../utils/hasUnsavedViewChanges';
+import { useSavedViewFromUrl } from './useSavedViewFromUrl';
 
 export function useActiveSavedView(
 	source: SavedviewtypesSourceDTO,
 ): UseActiveSavedViewResult {
-	const { viewKey } = useGetSavedViewParams();
+	const { viewKey, view, isLoading, isError, isReadDenied, error } =
+		useSavedViewFromUrl();
 	const { stagedQuery, panelType } = useQueryBuilder();
 
 	const viewPanelType = panelType ?? PANEL_TYPES.LIST;
@@ -30,20 +28,6 @@ export function useActiveSavedView(
 			? source
 			: SavedviewtypesSourceDTO.logs,
 	});
-
-	const { isLoading: isCheckingRead, deniedPermissions } = useAuthZ(
-		[buildSavedViewReadPermission(viewKey)],
-		{ enabled: !!viewKey },
-	);
-	const isReadDenied = !!viewKey && deniedPermissions.length > 0;
-
-	const canFetch = !!viewKey && !isCheckingRead && !isReadDenied;
-
-	const { data, isLoading, isError, error } = useGetSavedView(
-		{ id: viewKey },
-		{ query: { enabled: canFetch } },
-	);
-	const view = canFetch ? data?.data : undefined;
 
 	// The query builder stages the url query a render later. Until the ids
 	// match, keep the last answer for this view; another view starts clean.
@@ -93,7 +77,7 @@ export function useActiveSavedView(
 
 	return {
 		view,
-		isLoading: !!viewKey && (isCheckingRead || isLoading),
+		isLoading,
 		isError: !!viewKey && (isError || isReadDenied),
 		isReadDenied,
 		errorMessage,
