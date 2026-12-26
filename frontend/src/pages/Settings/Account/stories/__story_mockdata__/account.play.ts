@@ -174,3 +174,100 @@ export const revealCurrentPassword = async ({
 	await userEvent.click(screen.getByTestId('current-password-textbox-toggle'));
 	await waitFor(() => expect(current).toHaveAttribute('type', 'text'));
 };
+
+const openTwoFactor = async (
+	canvasElement: HTMLElement,
+	testId: string,
+): Promise<HTMLElement> => {
+	await userEvent.click(
+		await within(canvasElement).findByTestId(testId, undefined, untilLoaded),
+	);
+	const password = await screen.findByTestId(
+		'two-factor-password-field',
+		undefined,
+		untilLoaded,
+	);
+
+	await waitFor(() => expect(password).toBeVisible());
+
+	return password;
+};
+
+/** The step after a request that `error` keeps from coming and `loading` never brings. */
+const reachesNextStep = async (
+	outcome: AccountArgs['twoFactorUpdate'],
+	submitTestId: string,
+): Promise<boolean> => {
+	if (outcome === 'loading') {
+		await waitFor(() =>
+			expect(isBusy(screen.getByTestId(submitTestId))).toBe(true),
+		);
+	}
+	if (outcome === 'error') {
+		await screen.findByTestId('two-factor-form-error');
+	}
+	return outcome === 'success';
+};
+
+export const setUpTwoFactor = async ({
+	canvasElement,
+	args,
+}: PlayContext): Promise<void> => {
+	if (args.twoFactor) {
+		return;
+	}
+	const password = await openTwoFactor(canvasElement, 'two-factor-enable-btn');
+
+	await userEvent.type(password, `${CURRENT_PASSWORD}{Enter}`);
+	if (
+		await reachesNextStep(args.twoFactorUpdate, 'two-factor-setup-submit-btn')
+	) {
+		await screen.findByTestId('two-factor-qr-code');
+	}
+};
+
+export const turnOnTwoFactor = async (context: PlayContext): Promise<void> => {
+	await setUpTwoFactor(context);
+	if (context.args.twoFactor || context.args.twoFactorUpdate !== 'success') {
+		return;
+	}
+	await userEvent.type(
+		screen.getByTestId('two-factor-code-field'),
+		'123456{Enter}',
+	);
+	await screen.findByTestId('two-factor-recovery-codes');
+};
+
+export const showTurnOffTwoFactor = async ({
+	canvasElement,
+	args,
+}: PlayContext): Promise<void> => {
+	if (args.twoFactor) {
+		await openTwoFactor(canvasElement, 'two-factor-disable-btn');
+	}
+};
+
+export const refuseNewRecoveryCodes = async ({
+	canvasElement,
+	args,
+}: PlayContext): Promise<void> => {
+	if (!args.twoFactor) {
+		return;
+	}
+	const password = await openTwoFactor(
+		canvasElement,
+		'two-factor-regenerate-btn',
+	);
+
+	await userEvent.type(password, CURRENT_PASSWORD);
+	await userEvent.type(screen.getByTestId('two-factor-code-field'), '123456');
+	await userEvent.click(screen.getByTestId('two-factor-regenerate-submit-btn'));
+	if (
+		await reachesNextStep(
+			args.twoFactorUpdate,
+			'two-factor-regenerate-submit-btn',
+		)
+	) {
+		await screen.findByTestId('two-factor-recovery-codes');
+	}
+};

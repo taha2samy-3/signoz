@@ -63,6 +63,28 @@ export const sessionsContextResponse = (
 	},
 });
 
+const refusal = (code: string, message: string): Record<string, unknown> => ({
+	status: 'error',
+	error: { code, message, url: '', errors: [] },
+});
+
+/** The refusal of a sign-in: a wrong password, a code to ask for, or a wrong code. */
+export const signInError = (
+	twoFactor: boolean,
+	hasCode: boolean,
+): Record<string, unknown> => {
+	if (!twoFactor) {
+		return refusal('incorrect_password', 'invalid email or password');
+	}
+
+	return hasCode
+		? refusal(
+				'totp_invalid_code',
+				'the two-factor code is wrong or was already used',
+			)
+		: refusal('totp_required', 'a two-factor code is required');
+};
+
 /** What the callback provider redirects back with when the assertion fails. */
 export const CALLBACK_ERROR_PARAMS = new URLSearchParams({
 	callbackauthnerr: 'true',

@@ -14,8 +14,8 @@ type Module interface {
 	// Gets the session context for the user. The context contains information on what the user has to do in order to create a session.
 	GetSessionContext(ctx context.Context, email valuer.Email, siteURL *url.URL) (*authtypes.SessionContext, error)
 
-	// Create a session for a user using password authn provider.
-	CreatePasswordAuthNSession(ctx context.Context, authNProvider authtypes.AuthNProvider, email valuer.Email, password string, orgID valuer.UUID) (*authtypes.Token, error)
+	// Create a session for a user using password authn provider. The code is needed only if the user has turned on two-factor codes.
+	CreatePasswordAuthNSession(ctx context.Context, authNProvider authtypes.AuthNProvider, email valuer.Email, password string, orgID valuer.UUID, code string) (*authtypes.Token, error)
 
 	// Create a session for a user using callback authn providers.
 	CreateCallbackAuthNSession(ctx context.Context, authNProvider authtypes.AuthNProvider, values url.Values) (string, error)

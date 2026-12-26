@@ -5,6 +5,7 @@ This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is 
 - [Install and upgrade](install.md): one Compose file for a new installation, or a new image for an existing one
 - [Login with OpenID Connect](oidc.md): setup for Keycloak, Authentik and Microsoft Entra ID
 - [Login with SAML 2.0](saml.md): setup for Keycloak, Microsoft Entra ID, Okta and Authentik
+- [Two-factor codes](totp.md): a second step for password login
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
 
@@ -48,6 +49,8 @@ git rm -rq --ignore-unmatch ee cmd/enterprise   # deleted here, changed upstream
 ```
 
 Also delete any upstream workflow that comes back under `.github/workflows`, set `UPSTREAM_BASE` in both `community-*.yaml` workflows to the commit of the new tag, and open a pull request into `community-plus`.
+
+Database migrations of this fork are numbered from `9001`. The number identifies a migration: with a number that upstream also uses, one of the two would never run.
 
 Do not push upstream `v*` tags to this repository.
 

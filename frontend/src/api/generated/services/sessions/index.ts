@@ -860,7 +860,7 @@ export const invalidateGetSessionContext = async (
 };
 
 /**
- * This endpoint creates a session for a user using email and password.
+ * This endpoint creates a session for a user using email and password. If the user has turned on two-factor codes, a correct password without a code returns 401 with the error code totp_required.
  * @summary Create session by email and password
  */
 export const createSessionByEmailPassword = (

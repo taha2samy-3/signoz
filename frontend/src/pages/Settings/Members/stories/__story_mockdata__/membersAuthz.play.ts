@@ -75,6 +75,7 @@ export const expectResetLinkDenied = async ({
 }: PlayContext): Promise<void> => {
 	await openMemberDrawer(canvasElement);
 	await expectDenied(await findInDrawer('member-reset-link-btn'));
+	await expectDenied(await findInDrawer('member-remove-two-factor-btn'));
 };
 
 export const expectInviteLinkDenied = async ({
