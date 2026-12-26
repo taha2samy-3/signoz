@@ -205,6 +205,13 @@
 		&:hover {
 			color: var(--l1-foreground);
 		}
+
+		&:focus-visible {
+			opacity: 1;
+			color: var(--l1-foreground);
+			border-radius: 2px;
+			outline: 2px solid var(--primary);
+		}
 	}
 
 	// Pinned items section
