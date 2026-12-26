@@ -5,7 +5,9 @@ import {
 	aggregateAttributesResourcesToObject,
 	buildPrettyViewData,
 	flattenObject,
+	getCollapsedText,
 	getDataTypes,
+	getLogBodyPreview,
 	getSanitizedLogBody,
 	parseJsonStringValue,
 	recursiveParseJSON,
@@ -444,3 +446,29 @@ describe('getSanitizedLogBody', () => {
 });
 
 //
+
+describe('getLogBodyPreview', () => {
+	it('shows the start of a body of several megabytes', () => {
+		const preview = getLogBodyPreview('payment failed '.repeat(400_000));
+
+		expect(preview.startsWith('payment failed payment failed')).toBe(true);
+		expect(preview.length).toBeLessThan(5000);
+	});
+});
+
+describe('getCollapsedText', () => {
+	it.each([
+		{ name: 'a short text', text: 'a'.repeat(1200), length: 1200 },
+		{ name: 'a few lines', text: 'a\n'.repeat(15), length: 30 },
+	])('keeps $name whole', ({ text, length }) => {
+		expect(getCollapsedText(text)).toHaveLength(length);
+	});
+
+	it.each([
+		{ name: 'characters', text: 'a'.repeat(5000), length: 1000 },
+		{ name: 'lines', text: 'a\n'.repeat(100), length: 23 },
+		{ name: 'escaped lines', text: 'a\\n'.repeat(100), length: 34 },
+	])('cuts a text of many $name', ({ text, length }) => {
+		expect(getCollapsedText(text)).toHaveLength(length);
+	});
+});

@@ -5,7 +5,11 @@ import cx from 'classnames';
 import { VIEW_TYPES } from 'components/LogDetail/constants';
 import { DATE_TIME_FORMATS } from 'constants/dateTimeFormats';
 import { ChangeViewFunctionType } from 'hooks/useHandleExplorerTabChange';
-import { getSanitizedLogBody } from 'container/LogDetailedView/utils';
+import { MAX_TOOLTIP_CHARS } from 'container/LogDetailedView/config';
+import {
+	getLogBodyPreview,
+	truncateText,
+} from 'container/LogDetailedView/utils';
 import { FontSize } from 'container/OptionsMenu/types';
 import { useCopyLogLink } from 'hooks/logs/useCopyLogLink';
 import { useIsBodyJsonEnabled } from 'hooks/logs/useIsBodyJsonEnabled';
@@ -48,7 +52,7 @@ function LogGeneralField({
 }: LogFieldProps): JSX.Element {
 	const html = useMemo(
 		() => ({
-			__html: getSanitizedLogBody(fieldValue, { shouldEscapeHtml: true }),
+			__html: getLogBodyPreview(fieldValue),
 		}),
 		[fieldValue],
 	);
@@ -62,7 +66,7 @@ function LogGeneralField({
 			<LogText
 				dangerouslySetInnerHTML={html}
 				className={cx('log-value', fontSize)}
-				title={fieldValue}
+				title={truncateText(fieldValue, MAX_TOOLTIP_CHARS)}
 				linesPerRow={linesPerRow > 1 ? linesPerRow : undefined}
 			/>
 		</div>

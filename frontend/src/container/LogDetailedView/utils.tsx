@@ -314,7 +314,38 @@ export const getSanitizedLogBody = (
 			}),
 		);
 	} catch (error) {
-		console.error('Error sanitizing text', error, text);
-		return '{}';
+		console.error('Error sanitizing text', error);
+		return escapeHtml(text);
 	}
 };
+
+// Far more than the longest row setting shows. The conversion above gets slow,
+// and overflows the stack, on bodies of some megabytes.
+const MAX_PREVIEW_CHARS = 4 * 1024;
+
+export const truncateText = (text: string, maxChars: number): string =>
+	text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+
+const COLLAPSED_CHARS = 1000;
+const COLLAPSED_LINES = 12;
+// Many senders escape the newlines of the body.
+const NEWLINE = /\r?\n|\\n/g;
+
+// The start of a long text, or the text itself when hiding the rest would save
+// little room.
+export const getCollapsedText = (text: string): string => {
+	const start = text.slice(0, 2 * COLLAPSED_CHARS);
+	const lineEnds = [...start.matchAll(NEWLINE)].map(({ index }) => index ?? 0);
+	const hasManyLines = lineEnds.length > 1.5 * COLLAPSED_LINES;
+	if (!hasManyLines && text.length <= 1.5 * COLLAPSED_CHARS) {
+		return text;
+	}
+
+	const end = hasManyLines ? lineEnds[COLLAPSED_LINES - 1] : COLLAPSED_CHARS;
+	return text.slice(0, Math.min(end, COLLAPSED_CHARS));
+};
+
+export const getLogBodyPreview = (text: string): string =>
+	getSanitizedLogBody(truncateText(text, MAX_PREVIEW_CHARS), {
+		shouldEscapeHtml: true,
+	});

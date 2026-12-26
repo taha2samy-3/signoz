@@ -124,3 +124,52 @@ describe('Overview columns', () => {
 		).not.toBeInTheDocument();
 	});
 });
+
+describe('Overview long values', () => {
+	const LINE = 'payment gateway returned 502 for order 48213\n';
+
+	it('shows the start of a long body, and all of it on demand', async () => {
+		const user = userEvent.setup(NO_DELAY_USER_EVENT);
+		const body = `${LINE.repeat(40)}last line`;
+		render(<Overview logData={{ ...log, body }} />);
+
+		const value = screen.getByTestId('log-text-value-body');
+		const toggle = screen.getByTestId('log-text-value-body-toggle');
+		expect(value).not.toHaveTextContent('last line');
+		expect(toggle).toHaveTextContent('Show all 1,809 characters');
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+		await user.click(toggle);
+
+		expect(value).toHaveTextContent('last line');
+		expect(toggle).toHaveTextContent('Show less');
+	});
+
+	it('shortens a long attribute, such as a stack trace', () => {
+		render(
+			<Overview
+				logData={{
+					...log,
+					attributes_string: {
+						'exception.stacktrace': `${LINE.repeat(40)}last line` as never,
+					},
+				}}
+			/>,
+		);
+
+		expect(
+			screen.getByTestId('log-text-value-attributes.exception.stacktrace'),
+		).not.toHaveTextContent('last line');
+	});
+
+	it('leaves a short body alone', () => {
+		render(<Overview logData={log} />);
+
+		expect(screen.getByTestId('log-text-value-body')).toHaveTextContent(
+			'payment failed',
+		);
+		expect(
+			screen.queryByTestId('log-text-value-body-toggle'),
+		).not.toBeInTheDocument();
+	});
+});
