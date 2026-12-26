@@ -31,6 +31,7 @@ env:
   PNPM_VERSION: "10"
   # Upstream commit this fork is based on (v0.157.2). Update when syncing.
   UPSTREAM_BASE: d488844b843d8da66d2232293d4ba4532254be7a
+  UPSTREAM_VERSION: v0.157.2
   FLAMEGRAPH_REF: 41fee1f99f9276008b7cd112fca19dc3ea84ac32
   BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
   FLAMEGRAPH_DIR: ${{ github.workspace }}/.flamegraph
@@ -123,6 +124,7 @@ jobs:
         run: |
           git fetch --depth=1 origin "$BASELINE"
           git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
+          scripts/bench/copy-new-benchmarks.sh "$BASELINE" "$RUNNER_TEMP/baseline"
           script="$PWD/scripts/bench/run.sh"
           cd "$RUNNER_TEMP/baseline"
           "$script" "$RUNNER_TEMP/micro/baseline"
@@ -295,10 +297,33 @@ jobs:
           BASELINE: ${{ needs.commits.outputs.baseline }}
           CURRENT: ${{ needs.commits.outputs.current }}
           IMAGES: ${{ steps.pictures.outputs.url }}
+          TARGET: ${{ github.base_ref }}
+          CUSTOM: ${{ inputs.baseline }}
         run: |
+          if [ -n "$PULL_REQUEST" ]; then
+            before="the target branch $TARGET" now="pull request #$PULL_REQUEST"
+          else
+            before="the original SigNoz $UPSTREAM_VERSION" now="this fork, branch $GITHUB_REF_NAME"
+            [ -z "$CUSTOM" ] || before="the chosen commit"
+          fi
           python3 scripts/bench/report.py "$RUNNER_TEMP/results" --baseline "$BASELINE" --current "$CURRENT" \
+            --baseline-name "$before" --current-name "$now" \
             --images "$IMAGES" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --output "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      # A page with a fixed address: everything this fork changed since upstream.
+      - name: publish page
+        if: github.event_name == 'push' && steps.pictures.outputs.url != ''
+        run: |
+          cd "$RUNNER_TEMP/branch"
+          for attempt in 1 2 3; do
+            git pull -q --rebase origin bench-results
+            cp "$RUNNER_TEMP/report.md" community-plus/README.md
+            git add community-plus/README.md
+            git diff --cached --quiet || git commit -q -m "Report of run $GITHUB_RUN_ID"
+            git push -q origin HEAD:bench-results && exit 0
+            sleep $((attempt * 5))
+          done
+          echo "::warning::could not publish the page"
       # One comment per pull request, updated by every run.
       - name: comment
         if: env.PULL_REQUEST != '' && env.CAN_WRITE == 'true'

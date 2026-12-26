@@ -2,6 +2,8 @@ package telemetrystoretypes
 
 import (
 	"encoding/json"
+	"math"
+	"unicode/utf8"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 )
@@ -74,16 +76,64 @@ func isNull(value any) bool {
 	return ok && variant.Nil()
 }
 
-// unwrap resolves the driver's Dynamic and Variant wrappers to plain Go types through a JSON round-trip,
-// so callers can type-assert the values. A document that does not round-trip is returned unchanged.
+// unwrap resolves the driver's Dynamic and Variant wrappers to the plain Go types that decoding the
+// document as JSON gives, so callers can type-assert the values. A document that JSON cannot hold is
+// returned unchanged.
 func unwrap(doc map[string]any) map[string]any {
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		return doc
-	}
-	out := make(map[string]any, len(doc))
-	if err := json.Unmarshal(raw, &out); err != nil {
+	out, ok := plainObject(doc)
+	if !ok {
 		return doc
 	}
 	return out
+}
+
+func plainObject(doc map[string]any) (map[string]any, bool) {
+	out := make(map[string]any, len(doc))
+	for key, value := range doc {
+		if !utf8.ValidString(key) {
+			return roundTrip[map[string]any](doc)
+		}
+		plain, ok := plainValue(value)
+		if !ok {
+			return nil, false
+		}
+		out[key] = plain
+	}
+	return out, true
+}
+
+// plainValue converts the common types directly, and any other through JSON.
+func plainValue(value any) (any, bool) {
+	switch v := value.(type) {
+	case nil:
+		return nil, true
+	case chcol.Variant:
+		return plainValue(v.Any())
+	case string:
+		if utf8.ValidString(v) {
+			return v, true
+		}
+	case bool:
+		return v, true
+	case float64:
+		return v, !math.IsNaN(v) && !math.IsInf(v, 0)
+	case int64:
+		return float64(v), true
+	case uint64:
+		return float64(v), true
+	case map[string]any:
+		if v != nil {
+			return plainObject(v)
+		}
+	}
+	return roundTrip[any](value)
+}
+
+func roundTrip[T any](value any) (T, bool) {
+	var out T
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return out, false
+	}
+	return out, json.Unmarshal(raw, &out) == nil
 }

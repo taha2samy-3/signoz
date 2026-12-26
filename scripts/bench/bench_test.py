@@ -28,8 +28,8 @@ Mappings
 """
 
 
-def request(p50, digest="a", errors=None, empty=False):
-    return {"requests": 10, "errors": errors, "p50Ms": p50, "p95Ms": p50 * 2, "p99Ms": p50 * 3, "hash": digest, "empty": empty}
+def request(p50, digest="a", errors=None, empty=False, memory=1024**2):
+    return {"allocBytes": memory, "requests": 10, "errors": errors, "p50Ms": p50, "p95Ms": p50 * 2, "p99Ms": p50 * 3, "hash": digest, "empty": empty}
 
 
 class FoldTest(unittest.TestCase):
@@ -65,7 +65,7 @@ class CompareTest(unittest.TestCase):
 
 
 class SystemReportTest(unittest.TestCase):
-    def build(self, baseline, current, log=""):
+    def build(self, baseline, current, log="", old_log=None):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
             for version, value in (("baseline", baseline), ("current", current)):
@@ -74,6 +74,8 @@ class SystemReportTest(unittest.TestCase):
                     (root / f"{version}.{number}.process.json").write_text(json.dumps(
                         {"startupMs": 900, "peakMemoryBytes": 3 * 1024**2, "goroutinesBefore": 100, "goroutinesAfter": 101}))
             (root / "current.server.log").write_text(log)
+            if old_log is not None:
+                (root / "baseline.server.log").write_text(old_log)
             result = report.Report()
             result.system(folder)
             return result
@@ -91,6 +93,34 @@ class SystemReportTest(unittest.TestCase):
         result = self.build(request(20), request(40))
         self.assertEqual(result.problems, [])
         self.assertIn("20.0 → 40.0 ms (+100%)", result.changes[0])
+
+    def test_summary_names_both_versions(self):
+        result = self.build(request(40, memory=2 * 1024**2), request(10, errors={"HTTP 500": 1}))
+        self.assertEqual(result.summary, [
+            ["Response time, typical request", "40.0 ms", "10.0 ms", "-75%"],
+            ["Server memory per request, typical", "2.0 MB", "1.0 MB", "-50%"],
+            ["Failed requests", "0", "3", ""],
+        ])
+        text = result.render("a" * 40, "b" * 40, names=("SigNoz v1", "pull request #7"))
+        self.assertIn("**Before** is SigNoz v1 (`aaaaaaaaa`), **now** is pull request #7 (`bbbbbbbbb`)", text)
+        self.assertLess(text.index("Response time, typical request"), text.index("### ❌ Problems"))
+
+    def test_typical_weighs_fast_and_slow_requests_the_same(self):
+        self.assertAlmostEqual(report.typical([1, 100]), 10)
+        self.assertEqual(report.typical([]), 0)
+
+    def test_memory_per_request(self):
+        result = self.build(request(20, memory=2 * 1024**2), request(20, memory=1024**2))
+        self.assertEqual(result.changes, ["🟢 less memory: `logs: newest` 2.0 MB → 1.0 MB per request (-50%)"])
+        self.assertIn("| 2.0 MB | 1.0 MB |", result.render("a" * 40, "b" * 40))
+        self.assertEqual(self.build(request(20, memory=1000), request(20, memory=9000)).changes, [])
+
+    def test_changed_errors_in_the_server_log(self):
+        old, new = ('{"level":"ERROR","msg":"%s"}' % message for message in ("database is closed", "disk full"))
+        result = self.build(request(20), request(20), log=new, old_log=old)
+        self.assertEqual(result.warnings, ["new error in the server log: disk full"])
+        self.assertEqual(result.changes, ["🟢 no longer in the server log: database is closed"])
+        self.assertEqual(self.build(request(20), request(20), log=old, old_log=old).warnings, [])
 
     def test_new_errors_are_a_problem(self):
         result = self.build(request(20), request(20, errors={"HTTP 500: a|b": 2}))

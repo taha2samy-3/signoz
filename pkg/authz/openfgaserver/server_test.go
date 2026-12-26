@@ -44,4 +44,6 @@ func TestProviderStartStop(t *testing.T) {
 
 	err = provider.Stop(context.Background())
 	require.NoError(t, err)
+
+	require.NoError(t, sqlstore.SQLDB().Ping(), "the other services still use the database")
 }
