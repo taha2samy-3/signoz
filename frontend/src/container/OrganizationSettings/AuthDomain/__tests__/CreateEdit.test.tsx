@@ -30,6 +30,23 @@ describe('CreateEdit Modal', () => {
 			expect(screen.getByText(/oidc authentication/i)).toBeInTheDocument();
 		});
 
+		it('offers OIDC but not SAML when the sso feature is off', () => {
+			render(<CreateEdit isCreate onClose={mockOnClose} />, undefined, {
+				appContextOverrides: { featureFlags: [] },
+			});
+
+			expect(
+				screen.getByTestId('authn-provider-configure-google'),
+			).toBeInTheDocument();
+			expect(
+				screen.getByTestId('authn-provider-configure-oidc'),
+			).toBeInTheDocument();
+			expect(
+				screen.queryByTestId('authn-provider-configure-saml'),
+			).not.toBeInTheDocument();
+			expect(screen.queryByText(/saml authentication/i)).not.toBeInTheDocument();
+		});
+
 		it('returns to provider selection when back button is clicked', async () => {
 			const user = userEvent.setup();
 
