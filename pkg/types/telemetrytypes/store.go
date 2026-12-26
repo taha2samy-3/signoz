@@ -2,6 +2,7 @@ package telemetrytypes
 
 import (
 	"context"
+	"time"
 
 	"github.com/SigNoz/signoz/pkg/types/metrictypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
@@ -37,6 +38,11 @@ type MetadataStore interface {
 	FetchTemporalityMulti(ctx context.Context, orgID valuer.UUID, queryTimeRangeStartTs, queryTimeRangeEndTs uint64, metricNames ...string) (map[string]metrictypes.Temporality, error)
 
 	FetchTemporalityAndTypeMulti(ctx context.Context, orgID valuer.UUID, queryTimeRangeStartTs, queryTimeRangeEndTs uint64, metricNames ...string) (map[string]metrictypes.Temporality, map[string]metrictypes.Type, map[string]bool, error)
+
+	// FetchMetricReportingIntervalMulti returns how often the slowest series of each
+	// metric reports, from the last minutes of the range. A metric without enough
+	// samples is left out.
+	FetchMetricReportingIntervalMulti(ctx context.Context, orgID valuer.UUID, queryTimeRangeStartTs, queryTimeRangeEndTs uint64, metricNames ...string) (map[string]time.Duration, error)
 
 	// ListJSONIndexes lists the per-path JSON skip indexes of the given source.
 	ListJSONIndexes(ctx context.Context, lookup JSONIndexLookup, filters ...string) ([]TelemetryFieldKeySkipIndex, error)
