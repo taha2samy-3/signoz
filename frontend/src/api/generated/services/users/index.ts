@@ -20,12 +20,16 @@ import type {
 import type {
 	AuthtypesPostableUserDTO,
 	AuthtypesPostableUserRoleDTO,
+	ConfirmMyFactorTOTP200,
+	CreateMyFactorTOTP201,
 	CreateResetPasswordToken201,
 	CreateResetPasswordTokenPathParameters,
 	CreateUser201,
 	CreateUserRole201,
+	DeleteUserFactorTOTPPathParameters,
 	DeleteUserPathParameters,
 	DeleteUserRolePathParameters,
+	GetMyFactorTOTP200,
 	GetMyUser200,
 	GetResetPasswordToken200,
 	GetResetPasswordTokenPathParameters,
@@ -40,8 +44,12 @@ import type {
 	ListUsers200,
 	ListUsersV3200,
 	ListUsersV3Params,
+	RegenerateMyFactorTOTPRecoveryCodes200,
 	RenderErrorResponseDTO,
 	TypesChangePasswordRequestDTO,
+	TypesPostableFactorTOTPConfirmationDTO,
+	TypesPostableFactorTOTPDTO,
+	TypesPostableFactorTOTPVerificationDTO,
 	TypesPostableForgotPasswordDTO,
 	TypesPostableResetPasswordDTO,
 	TypesPostableVerifyResetPasswordTokenDTO,
@@ -1198,6 +1206,86 @@ export const useUpdateUser = <
 	return useMutation(getUpdateUserMutationOptions(options));
 };
 /**
+ * This endpoint removes the two-factor codes of another user who has lost access to them. The user can then log in with the password only.
+ * @summary Remove two-factor codes of a user
+ */
+export const deleteUserFactorTOTP = (
+	{ id }: DeleteUserFactorTOTPPathParameters,
+	signal?: AbortSignal,
+) => {
+	return GeneratedAPIInstance<void>({
+		url: `/api/v2/users/${id}/factor_totp`,
+		method: 'DELETE',
+		signal,
+	});
+};
+
+export const getDeleteUserFactorTOTPMutationOptions = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof deleteUserFactorTOTP>>,
+		TError,
+		{ pathParams: DeleteUserFactorTOTPPathParameters },
+		TContext
+	>;
+}): UseMutationOptions<
+	Awaited<ReturnType<typeof deleteUserFactorTOTP>>,
+	TError,
+	{ pathParams: DeleteUserFactorTOTPPathParameters },
+	TContext
+> => {
+	const mutationKey = ['deleteUserFactorTOTP'];
+	const { mutation: mutationOptions } = options
+		? options.mutation &&
+			'mutationKey' in options.mutation &&
+			options.mutation.mutationKey
+			? options
+			: { ...options, mutation: { ...options.mutation, mutationKey } }
+		: { mutation: { mutationKey } };
+
+	const mutationFn: MutationFunction<
+		Awaited<ReturnType<typeof deleteUserFactorTOTP>>,
+		{ pathParams: DeleteUserFactorTOTPPathParameters }
+	> = (props) => {
+		const { pathParams } = props ?? {};
+
+		return deleteUserFactorTOTP(pathParams);
+	};
+
+	return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteUserFactorTOTPMutationResult = NonNullable<
+	Awaited<ReturnType<typeof deleteUserFactorTOTP>>
+>;
+
+export type DeleteUserFactorTOTPMutationError =
+	ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Remove two-factor codes of a user
+ */
+export const useDeleteUserFactorTOTP = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof deleteUserFactorTOTP>>,
+		TError,
+		{ pathParams: DeleteUserFactorTOTPPathParameters },
+		TContext
+	>;
+}): UseMutationResult<
+	Awaited<ReturnType<typeof deleteUserFactorTOTP>>,
+	TError,
+	{ pathParams: DeleteUserFactorTOTPPathParameters },
+	TContext
+> => {
+	return useMutation(getDeleteUserFactorTOTPMutationOptions(options));
+};
+/**
  * This endpoint returns the existing reset password token for a user.
  * @summary Get reset password token for a user
  */
@@ -1721,6 +1809,427 @@ export const useUpdateMyPassword = <
 	TContext
 > => {
 	return useMutation(getUpdateMyPasswordMutationOptions(options));
+};
+/**
+ * This endpoint returns whether the user I belong to has turned on two-factor codes
+ * @summary Get my two-factor state
+ */
+export const getMyFactorTOTP = (signal?: AbortSignal) => {
+	return GeneratedAPIInstance<GetMyFactorTOTP200>({
+		url: `/api/v2/users/me/factor_totp`,
+		method: 'GET',
+		signal,
+	});
+};
+
+export const getGetMyFactorTOTPQueryKey = () => {
+	return [`/api/v2/users/me/factor_totp`] as const;
+};
+
+export const getGetMyFactorTOTPQueryOptions = <
+	TData = Awaited<ReturnType<typeof getMyFactorTOTP>>,
+	TError = ErrorType<RenderErrorResponseDTO>,
+>(options?: {
+	query?: UseQueryOptions<
+		Awaited<ReturnType<typeof getMyFactorTOTP>>,
+		TError,
+		TData
+	>;
+}) => {
+	const { query: queryOptions } = options ?? {};
+
+	const queryKey = queryOptions?.queryKey ?? getGetMyFactorTOTPQueryKey();
+
+	const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyFactorTOTP>>> = ({
+		signal,
+	}) => getMyFactorTOTP(signal);
+
+	return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+		Awaited<ReturnType<typeof getMyFactorTOTP>>,
+		TError,
+		TData
+	> & { queryKey: QueryKey };
+};
+
+export type GetMyFactorTOTPQueryResult = NonNullable<
+	Awaited<ReturnType<typeof getMyFactorTOTP>>
+>;
+export type GetMyFactorTOTPQueryError = ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Get my two-factor state
+ */
+
+export function useGetMyFactorTOTP<
+	TData = Awaited<ReturnType<typeof getMyFactorTOTP>>,
+	TError = ErrorType<RenderErrorResponseDTO>,
+>(options?: {
+	query?: UseQueryOptions<
+		Awaited<ReturnType<typeof getMyFactorTOTP>>,
+		TError,
+		TData
+	>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+	const queryOptions = getGetMyFactorTOTPQueryOptions(options);
+
+	const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+		queryKey: QueryKey;
+	};
+
+	return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * @summary Get my two-factor state
+ */
+export const invalidateGetMyFactorTOTP = async (
+	queryClient: QueryClient,
+	options?: InvalidateOptions,
+): Promise<QueryClient> => {
+	await queryClient.invalidateQueries(
+		{ queryKey: getGetMyFactorTOTPQueryKey() },
+		options,
+	);
+
+	return queryClient;
+};
+
+/**
+ * This endpoint creates a secret for an authenticator app. It has no effect on the login until it is confirmed with a code. Calling it again replaces the secret.
+ * @summary Set up two-factor codes
+ */
+export const createMyFactorTOTP = (
+	typesPostableFactorTOTPDTO?: BodyType<TypesPostableFactorTOTPDTO>,
+	signal?: AbortSignal,
+) => {
+	return GeneratedAPIInstance<CreateMyFactorTOTP201>({
+		url: `/api/v2/users/me/factor_totp`,
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		data: typesPostableFactorTOTPDTO,
+		signal,
+	});
+};
+
+export const getCreateMyFactorTOTPMutationOptions = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof createMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPDTO> },
+		TContext
+	>;
+}): UseMutationOptions<
+	Awaited<ReturnType<typeof createMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPDTO> },
+	TContext
+> => {
+	const mutationKey = ['createMyFactorTOTP'];
+	const { mutation: mutationOptions } = options
+		? options.mutation &&
+			'mutationKey' in options.mutation &&
+			options.mutation.mutationKey
+			? options
+			: { ...options, mutation: { ...options.mutation, mutationKey } }
+		: { mutation: { mutationKey } };
+
+	const mutationFn: MutationFunction<
+		Awaited<ReturnType<typeof createMyFactorTOTP>>,
+		{ data?: BodyType<TypesPostableFactorTOTPDTO> }
+	> = (props) => {
+		const { data } = props ?? {};
+
+		return createMyFactorTOTP(data);
+	};
+
+	return { mutationFn, ...mutationOptions };
+};
+
+export type CreateMyFactorTOTPMutationResult = NonNullable<
+	Awaited<ReturnType<typeof createMyFactorTOTP>>
+>;
+export type CreateMyFactorTOTPMutationBody =
+	| BodyType<TypesPostableFactorTOTPDTO>
+	| undefined;
+export type CreateMyFactorTOTPMutationError = ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Set up two-factor codes
+ */
+export const useCreateMyFactorTOTP = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof createMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPDTO> },
+		TContext
+	>;
+}): UseMutationResult<
+	Awaited<ReturnType<typeof createMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPDTO> },
+	TContext
+> => {
+	return useMutation(getCreateMyFactorTOTPMutationOptions(options));
+};
+/**
+ * This endpoint turns two-factor codes on with a code from the authenticator app, and returns the recovery codes. They are not shown again.
+ * @summary Turn on two-factor codes
+ */
+export const confirmMyFactorTOTP = (
+	typesPostableFactorTOTPConfirmationDTO?: BodyType<TypesPostableFactorTOTPConfirmationDTO>,
+	signal?: AbortSignal,
+) => {
+	return GeneratedAPIInstance<ConfirmMyFactorTOTP200>({
+		url: `/api/v2/users/me/factor_totp/confirm`,
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		data: typesPostableFactorTOTPConfirmationDTO,
+		signal,
+	});
+};
+
+export const getConfirmMyFactorTOTPMutationOptions = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof confirmMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPConfirmationDTO> },
+		TContext
+	>;
+}): UseMutationOptions<
+	Awaited<ReturnType<typeof confirmMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPConfirmationDTO> },
+	TContext
+> => {
+	const mutationKey = ['confirmMyFactorTOTP'];
+	const { mutation: mutationOptions } = options
+		? options.mutation &&
+			'mutationKey' in options.mutation &&
+			options.mutation.mutationKey
+			? options
+			: { ...options, mutation: { ...options.mutation, mutationKey } }
+		: { mutation: { mutationKey } };
+
+	const mutationFn: MutationFunction<
+		Awaited<ReturnType<typeof confirmMyFactorTOTP>>,
+		{ data?: BodyType<TypesPostableFactorTOTPConfirmationDTO> }
+	> = (props) => {
+		const { data } = props ?? {};
+
+		return confirmMyFactorTOTP(data);
+	};
+
+	return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmMyFactorTOTPMutationResult = NonNullable<
+	Awaited<ReturnType<typeof confirmMyFactorTOTP>>
+>;
+export type ConfirmMyFactorTOTPMutationBody =
+	| BodyType<TypesPostableFactorTOTPConfirmationDTO>
+	| undefined;
+export type ConfirmMyFactorTOTPMutationError =
+	ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Turn on two-factor codes
+ */
+export const useConfirmMyFactorTOTP = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof confirmMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPConfirmationDTO> },
+		TContext
+	>;
+}): UseMutationResult<
+	Awaited<ReturnType<typeof confirmMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPConfirmationDTO> },
+	TContext
+> => {
+	return useMutation(getConfirmMyFactorTOTPMutationOptions(options));
+};
+/**
+ * This endpoint turns two-factor codes off and deletes the secret and the recovery codes
+ * @summary Turn off two-factor codes
+ */
+export const disableMyFactorTOTP = (
+	typesPostableFactorTOTPVerificationDTO?: BodyType<TypesPostableFactorTOTPVerificationDTO>,
+	signal?: AbortSignal,
+) => {
+	return GeneratedAPIInstance<void>({
+		url: `/api/v2/users/me/factor_totp/disable`,
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		data: typesPostableFactorTOTPVerificationDTO,
+		signal,
+	});
+};
+
+export const getDisableMyFactorTOTPMutationOptions = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof disableMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+		TContext
+	>;
+}): UseMutationOptions<
+	Awaited<ReturnType<typeof disableMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+	TContext
+> => {
+	const mutationKey = ['disableMyFactorTOTP'];
+	const { mutation: mutationOptions } = options
+		? options.mutation &&
+			'mutationKey' in options.mutation &&
+			options.mutation.mutationKey
+			? options
+			: { ...options, mutation: { ...options.mutation, mutationKey } }
+		: { mutation: { mutationKey } };
+
+	const mutationFn: MutationFunction<
+		Awaited<ReturnType<typeof disableMyFactorTOTP>>,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> }
+	> = (props) => {
+		const { data } = props ?? {};
+
+		return disableMyFactorTOTP(data);
+	};
+
+	return { mutationFn, ...mutationOptions };
+};
+
+export type DisableMyFactorTOTPMutationResult = NonNullable<
+	Awaited<ReturnType<typeof disableMyFactorTOTP>>
+>;
+export type DisableMyFactorTOTPMutationBody =
+	| BodyType<TypesPostableFactorTOTPVerificationDTO>
+	| undefined;
+export type DisableMyFactorTOTPMutationError =
+	ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Turn off two-factor codes
+ */
+export const useDisableMyFactorTOTP = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof disableMyFactorTOTP>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+		TContext
+	>;
+}): UseMutationResult<
+	Awaited<ReturnType<typeof disableMyFactorTOTP>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+	TContext
+> => {
+	return useMutation(getDisableMyFactorTOTPMutationOptions(options));
+};
+/**
+ * This endpoint replaces all recovery codes and returns the new ones. They are not shown again.
+ * @summary Replace my recovery codes
+ */
+export const regenerateMyFactorTOTPRecoveryCodes = (
+	typesPostableFactorTOTPVerificationDTO?: BodyType<TypesPostableFactorTOTPVerificationDTO>,
+	signal?: AbortSignal,
+) => {
+	return GeneratedAPIInstance<RegenerateMyFactorTOTPRecoveryCodes200>({
+		url: `/api/v2/users/me/factor_totp/recovery_codes`,
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		data: typesPostableFactorTOTPVerificationDTO,
+		signal,
+	});
+};
+
+export const getRegenerateMyFactorTOTPRecoveryCodesMutationOptions = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+		TContext
+	>;
+}): UseMutationOptions<
+	Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+	TContext
+> => {
+	const mutationKey = ['regenerateMyFactorTOTPRecoveryCodes'];
+	const { mutation: mutationOptions } = options
+		? options.mutation &&
+			'mutationKey' in options.mutation &&
+			options.mutation.mutationKey
+			? options
+			: { ...options, mutation: { ...options.mutation, mutationKey } }
+		: { mutation: { mutationKey } };
+
+	const mutationFn: MutationFunction<
+		Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> }
+	> = (props) => {
+		const { data } = props ?? {};
+
+		return regenerateMyFactorTOTPRecoveryCodes(data);
+	};
+
+	return { mutationFn, ...mutationOptions };
+};
+
+export type RegenerateMyFactorTOTPRecoveryCodesMutationResult = NonNullable<
+	Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>
+>;
+export type RegenerateMyFactorTOTPRecoveryCodesMutationBody =
+	| BodyType<TypesPostableFactorTOTPVerificationDTO>
+	| undefined;
+export type RegenerateMyFactorTOTPRecoveryCodesMutationError =
+	ErrorType<RenderErrorResponseDTO>;
+
+/**
+ * @summary Replace my recovery codes
+ */
+export const useRegenerateMyFactorTOTPRecoveryCodes = <
+	TError = ErrorType<RenderErrorResponseDTO>,
+	TContext = unknown,
+>(options?: {
+	mutation?: UseMutationOptions<
+		Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>,
+		TError,
+		{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+		TContext
+	>;
+}): UseMutationResult<
+	Awaited<ReturnType<typeof regenerateMyFactorTOTPRecoveryCodes>>,
+	TError,
+	{ data?: BodyType<TypesPostableFactorTOTPVerificationDTO> },
+	TContext
+> => {
+	return useMutation(
+		getRegenerateMyFactorTOTPRecoveryCodesMutationOptions(options),
+	);
 };
 /**
  * Returns a page of the users for an organisation. `query` is a filter expression over name, email, status, created_at and updated_at, for example `status = 'active'`; `sort`/`order` pick the ordering and `limit`/`offset` the page.

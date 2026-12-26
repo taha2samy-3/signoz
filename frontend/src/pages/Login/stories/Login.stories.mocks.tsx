@@ -12,12 +12,14 @@ import {
 	toggleControl,
 } from '@/storybook/controls/controls';
 import { defineStoryMocks } from '@/storybook/controls/defineStoryMocks';
+import type { PageStoryArgs } from '@/storybook/runtime/resolveStory';
 
 import {
 	AUTHN_MECHANISMS,
 	CALLBACK_ERROR_PARAMS,
 	ORG_MAX,
 	sessionsContextResponse,
+	signInError,
 	type AuthNMechanism,
 } from './__story_mockdata__/login';
 
@@ -45,6 +47,12 @@ export const loginMocks = defineStoryMocks({
 				'A warning the backend returns with the workspace, shown where a failed sign-in would be.',
 			value: false,
 		}),
+		twoFactor: toggleControl('Two-factor code', {
+			group: WORKSPACE,
+			description:
+				'Whether the password is right and the user has two-factor codes on. Off, the password is refused. On, the page asks for a code, and refuses it.',
+			value: false,
+		}),
 		callbackError: toggleControl('Callback error', {
 			group: WORKSPACE,
 			description:
@@ -59,6 +67,18 @@ export const loginMocks = defineStoryMocks({
 				sessionsContextResponse(values.orgs, values.authN, values.orgWarning),
 			),
 		),
+
+		rest.post(
+			'http://localhost/api/v2/sessions/email_password',
+			async (req, res, ctx) => {
+				const { code } = await req.json();
+
+				return res(
+					ctx.status(401),
+					ctx.json(signInError(values.twoFactor, Boolean(code))),
+				);
+			},
+		),
 	],
 	config: (values) => ({
 		route: values.callbackError
@@ -69,3 +89,5 @@ export const loginMocks = defineStoryMocks({
 		appContext: { isLoggedIn: false },
 	}),
 });
+
+export type LoginArgs = PageStoryArgs<typeof loginMocks>;

@@ -17,6 +17,7 @@ import { showErrorNotification } from 'utils/error';
 
 import LicenseSection from './LicenseSection';
 import TimezoneAdaptation from './TimezoneAdaptation/TimezoneAdaptation';
+import TwoFactorAuthentication from './TwoFactorAuthentication/TwoFactorAuthentication';
 import UserInfo from './UserInfo';
 
 import './MySettings.styles.scss';
@@ -174,6 +175,8 @@ function MySettings(): JSX.Element {
 					<UserInfo />
 				</div>
 			</div>
+
+			<TwoFactorAuthentication />
 
 			<div className="user-preference-section">
 				<div className="user-preference-section-header">

@@ -11,6 +11,7 @@ type PostableEmailPasswordSession struct {
 	Email    valuer.Email `json:"email"`
 	Password string       `json:"password"`
 	OrgID    valuer.UUID  `json:"orgId"`
+	Code     string       `json:"code,omitempty" description:"A code from the authenticator app, or a recovery code. Needed only if the user has turned on two-factor codes."`
 }
 
 func (typ *PostableEmailPasswordSession) UnmarshalJSON(data []byte) error {

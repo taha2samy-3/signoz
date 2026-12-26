@@ -36,6 +36,7 @@ import { getAbsoluteUrl } from 'utils/basePath';
 import { toAPIError } from 'utils/errorUtils';
 
 import DeleteMemberDialog from './DeleteMemberDialog';
+import RemoveTwoFactorButton from './RemoveTwoFactorButton';
 import ResetLinkDialog from './ResetLinkDialog';
 
 import './EditMemberDrawer.styles.scss';
@@ -669,6 +670,19 @@ function EditMemberDrawer({
 						<Badge textTransform="none" variant="solid" color="secondary">
 							{formatTimestamp(member?.updatedAt)}
 						</Badge>
+					</div>
+				)}
+				{member && !isInvited && !isDeleted && (
+					<div className="edit-member-drawer__meta-item">
+						<span className="edit-member-drawer__meta-label">
+							Two-Factor Authentication
+						</span>
+						<div>
+							<RemoveTwoFactorButton
+								member={member}
+								disabledTooltip={getDeleteTooltip(isRootUser, isSelf)}
+							/>
+						</div>
 					</div>
 				)}
 			</div>
