@@ -51,7 +51,7 @@ Not included:
 | Item | Size | Source |
 |---|---|---|
 | Trusted-header login behind a proxy such as `oauth2-proxy` or Authelia | M | [#6197](https://github.com/SigNoz/signoz/issues/6197); unmerged upstream [PR #11245](https://github.com/SigNoz/signoz/pull/11245) |
-| Two-factor codes (TOTP) for password login | M | [#13754](https://github.com/SigNoz/signoz/issues/13754) |
+| Two-factor codes (TOTP) for password login: done, see the [guide](totp.md) | M | [#13754](https://github.com/SigNoz/signoz/issues/13754) |
 | SAML 2.0 | M | Paid upstream |
 
 ## Phase 2: Interface improvements

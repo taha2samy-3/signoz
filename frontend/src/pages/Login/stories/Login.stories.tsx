@@ -1,14 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { storyMocks } from '@/storybook/controls/defineStoryMocks';
-import type { PageStoryArgs } from '@/storybook/runtime/resolveStory';
 
-import { LOGIN_EMAIL } from './__story_mockdata__/login';
+import {
+	refuseCode,
+	refusePassword,
+	showCodeStep,
+	showOrganizations,
+	showPasswordStep,
+	showSingleSignOn,
+} from './__story_mockdata__/login.play';
 import Login from '../index';
-import { loginMocks } from './Login.stories.mocks';
-
-type LoginArgs = PageStoryArgs<typeof loginMocks>;
+import { loginMocks, type LoginArgs } from './Login.stories.mocks';
 
 const pageStory = storyMocks(loginMocks, { layout: 'app' });
 
@@ -30,53 +33,41 @@ export default meta;
 
 type Story = StoryObj<LoginArgs>;
 
-/** The page resolves the workspace before it asks for anything else. */
-const submitEmail = async (canvasElement: HTMLElement): Promise<void> => {
-	const canvas = within(canvasElement);
-
-	// Both the field and the button are disabled until the version call the page
-	// gates on has come back, which outlasts the story's first paint.
-	const email = await canvas.findByTestId('email');
-	await waitFor(() => expect(email).toBeEnabled());
-	await userEvent.type(email, LOGIN_EMAIL);
-
-	const next = canvas.getByRole('button', { name: /next/i });
-	await waitFor(() => expect(next).not.toHaveAttribute('aria-disabled', 'true'));
-	await userEvent.click(next);
-};
-
 /** The first step: the email, which is what decides how the user signs in. */
 export const Default: Story = {};
 
 /** The email resolved to one password workspace, so the password field is next. */
 export const PasswordStep: Story = {
-	play: async ({ canvasElement }): Promise<void> => {
-		await submitEmail(canvasElement);
-		await expect(
-			await within(canvasElement).findByTestId('password'),
-		).toBeVisible();
-	},
+	play: showPasswordStep,
 };
 
 /** An email in three workspaces: the organization has to be picked first. */
 export const MultipleOrganizations: Story = {
 	args: { orgs: 3 },
-	play: async ({ canvasElement }): Promise<void> => {
-		await submitEmail(canvasElement);
-		await expect(await within(canvasElement).findByTestId('orgId')).toBeVisible();
-	},
+	play: showOrganizations,
 };
 
 /** A workspace behind an identity provider: no password, a hand-off instead. */
 export const SingleSignOn: Story = {
 	args: { authN: 'sso' },
-	play: async ({ canvasElement }): Promise<void> => {
-		await submitEmail(canvasElement);
-		// The hand-off only renders once the session context has answered.
-		await within(canvasElement).findByRole('button', {
-			name: /sign in with sso/i,
-		});
-	},
+	play: showSingleSignOn,
+};
+
+/** The password was refused. */
+export const PasswordRefused: Story = {
+	play: refusePassword,
+};
+
+/** The password was right, and the user has two-factor codes on. */
+export const TwoFactorStep: Story = {
+	args: { twoFactor: true },
+	play: showCodeStep,
+};
+
+/** The two-factor code was wrong: the step stays, with the reason below it. */
+export const TwoFactorRefused: Story = {
+	args: { twoFactor: true },
+	play: refuseCode,
 };
 
 /** Redirected back from the provider with the assertion rejected. */

@@ -31,12 +31,17 @@ func (*logging) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.
 }
 
 func (hook *logging) AfterQuery(ctx context.Context, event *bun.QueryEvent) {
+	query := event.Query
+	if sqlstore.IsSensitiveQuery(ctx) {
+		query = "[REDACTED]"
+	}
+
 	hook.logger.LogAttrs(
 		ctx,
 		hook.level,
 		"::SQLSTORE-QUERY::",
 		slog.String("db_query_operation", event.Operation()),
-		slog.String("db_query_text", event.Query),
+		slog.String("db_query_text", query),
 		slog.String("db_query_duration", time.Since(event.StartTime).String()),
 	)
 }

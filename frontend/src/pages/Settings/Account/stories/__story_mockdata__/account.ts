@@ -4,6 +4,11 @@
  */
 
 import setLocalStorageKey from 'api/browser/localstorage/set';
+import type {
+	ConfirmMyFactorTOTP200,
+	CreateMyFactorTOTP201,
+	GetMyFactorTOTP200,
+} from 'api/generated/services/sigNoz.schemas';
 import { LOCALSTORAGE } from 'constants/localStorage';
 
 export const TIMEZONES = ['browser', 'overridden'] as const;
@@ -27,4 +32,27 @@ export const seedTimezone = (choice: TimezoneChoice): void => {
 export const updatedUserResponse = (): Record<string, unknown> => ({
 	status: 'success',
 	data: { id: 'some-user-id' },
+});
+
+export const twoFactorResponse = (enabled: boolean): GetMyFactorTOTP200 => ({
+	status: 'success',
+	data: { enabled, recoveryCodesRemaining: enabled ? 8 : 0 },
+});
+
+export const twoFactorSetupResponse = (): CreateMyFactorTOTP201 => ({
+	status: 'success',
+	data: {
+		secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+		uri: 'otpauth://totp/SigNoz:anna@signoz.io?algorithm=SHA1&digits=6&issuer=SigNoz&period=30&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+	},
+});
+
+export const twoFactorRecoveryCodesResponse = (): ConfirmMyFactorTOTP200 => ({
+	status: 'success',
+	data: {
+		recoveryCodes: Array.from(
+			{ length: 10 },
+			(_, index) => `EXAM-PLE${index % 8}-CODE-${'ABCDEFGHIJ'[index].repeat(4)}`,
+		),
+	},
 });
