@@ -2,6 +2,15 @@ import { DataTypes } from 'types/api/queryBuilder/queryAutocompleteResponse';
 
 export const RESTRICTED_SELECTED_FIELDS = ['timestamp', 'id'];
 
+// Top-level log fields that can be a column. `timestamp` and `body` always are.
+export const TOP_LEVEL_COLUMN_FIELDS = [
+	'severity_text',
+	'severity_number',
+	'trace_id',
+	'span_id',
+	'trace_flags',
+];
+
 // Fields that can be filtered on but not grouped by in the log details view.
 export const RESTRICTED_GROUP_BY_FIELDS = ['body', 'trace_id'];
 

@@ -11,4 +11,6 @@ export enum LogDetailsAction {
 	FILTER_OUT = 'filter-out',
 	GROUP_BY = 'group-by',
 	REPLACE_FILTER = 'replace-filter',
+	ADD_COLUMN = 'add-column',
+	REMOVE_COLUMN = 'remove-column',
 }

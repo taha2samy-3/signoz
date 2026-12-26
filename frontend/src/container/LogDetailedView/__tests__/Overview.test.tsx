@@ -7,6 +7,7 @@ import {
 } from 'tests/test-utils';
 import { ILog } from 'types/api/logs/log';
 
+import { LOCALSTORAGE } from 'constants/localStorage';
 import Overview from '../Overview';
 
 // Pulls in Monaco, for the JSON tab only.
@@ -87,5 +88,39 @@ describe('Overview pinned fields', () => {
 		await userEvent.setup(NO_DELAY_USER_EVENT).keyboard('{Enter}');
 
 		expect(screen.queryByTestId('pretty-view-pinned')).not.toBeInTheDocument();
+	});
+});
+
+describe('Overview columns', () => {
+	const storedColumns = (): string[] =>
+		JSON.parse(
+			localStorage.getItem(LOCALSTORAGE.LOGS_LIST_OPTIONS) ?? '{}',
+		).selectColumns.map(({ name }: { name: string }) => name);
+
+	beforeEach(() => {
+		localStorage.clear();
+	});
+
+	it('shows a field as a column of the list, and removes it again', async () => {
+		render(<Overview logData={log} handleChangeSelectedView={jest.fn()} />);
+
+		await pick('pretty-view-actions-resource.service.name', 'Add as column');
+		expect(storedColumns()).toStrictEqual(['timestamp', 'body', 'service.name']);
+
+		await pick('pretty-view-actions-resource.service.name', 'Remove column');
+		expect(storedColumns()).toStrictEqual(['timestamp', 'body']);
+	});
+
+	it('offers no column where the list is not the explorer', async () => {
+		render(<Overview logData={log} onApplyLogFilter={jest.fn()} />);
+
+		await userEvent
+			.setup(NO_DELAY_USER_EVENT)
+			.click(screen.getByTestId('pretty-view-actions-resource.service.name'));
+
+		await screen.findByRole('menuitem', { name: 'Filter for value' });
+		expect(
+			screen.queryByRole('menuitem', { name: 'Add as column' }),
+		).not.toBeInTheDocument();
 	});
 });
