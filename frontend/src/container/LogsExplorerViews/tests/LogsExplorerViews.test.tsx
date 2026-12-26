@@ -263,7 +263,7 @@ describe('LogsExplorerViews -', () => {
 				const firstQuery = queryArg.builder.queryData[0];
 				// It should append the activeLogId condition to existing expression
 				expect(firstQuery.filter?.expression).toBe(
-					"service = 'frontend' id <= 'test-log-id'",
+					"(service = 'frontend') AND id <= 'test-log-id'",
 				);
 			}
 		});

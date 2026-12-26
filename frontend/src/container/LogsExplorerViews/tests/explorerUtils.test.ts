@@ -1,6 +1,10 @@
 import { initialQueriesMap, PANEL_TYPES } from 'constants/queryBuilder';
 
-import { getExportQueryData, getQueryByPanelType } from '../explorerUtils';
+import {
+	getExportQueryData,
+	getFrequencyChartData,
+	getQueryByPanelType,
+} from '../explorerUtils';
 
 const page = (params: { page: number; cursor?: string }): unknown =>
 	getQueryByPanelType(initialQueriesMap.logs, PANEL_TYPES.LIST, {
@@ -32,5 +36,35 @@ describe('logs explorer paging', () => {
 
 		expect(exported?.builder.queryData[0].offset).toBe(0);
 		expect(exported?.builder.queryData[0]).not.toHaveProperty('cursor');
+	});
+});
+
+describe('link to a log', () => {
+	const expression = "severity_text = 'ERROR' OR severity_text = 'FATAL'";
+	const bounded = `(${expression}) AND id <= 'log-1'`;
+
+	it('bounds every branch of the list filter by the linked log', () => {
+		const query = getQueryByPanelType(initialQueriesMap.logs, PANEL_TYPES.LIST, {
+			filter: { expression },
+			activeLogId: 'log-1',
+		});
+
+		expect(query?.builder.queryData[0].filter?.expression).toBe(bounded);
+	});
+
+	it('bounds every branch of the chart filter by the linked log', () => {
+		const [queryData] = initialQueriesMap.logs.builder.queryData;
+		const query = getFrequencyChartData(
+			{
+				...initialQueriesMap.logs,
+				builder: {
+					...initialQueriesMap.logs.builder,
+					queryData: [{ ...queryData, filter: { expression } }],
+				},
+			},
+			'log-1',
+		);
+
+		expect(query?.builder.queryData[0].filter?.expression).toBe(bounded);
 	});
 });
