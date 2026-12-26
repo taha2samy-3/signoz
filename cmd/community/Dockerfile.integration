@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# Server image for tests/integration, built from source. See tests/fixtures/signoz.py.
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+
+ARG OS="linux"
+ARG TARGETARCH
+
+ENV CGO_ENABLED=0
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+	go mod download
+
+COPY cmd/ ./cmd/
+COPY pkg/ ./pkg/
+RUN --mount=type=cache,target=/go/pkg/mod \
+	--mount=type=cache,target=/root/.cache/go-build \
+	GOOS=${OS} GOARCH=${TARGETARCH} go build -C cmd/community -tags timetzdata \
+	-ldflags "-s -w -X github.com/SigNoz/signoz/pkg/version.variant=community" \
+	-o /out/signoz
+
+FROM alpine:3.20.3
+WORKDIR /root
+
+RUN apk add --no-cache ca-certificates
+
+COPY --from=build /out/signoz /root/signoz
+COPY templates /root/templates
+
+ENTRYPOINT ["./signoz", "server"]
