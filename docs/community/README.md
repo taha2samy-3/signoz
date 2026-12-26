@@ -1,9 +1,10 @@
 # Community fork
 
-This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is not affiliated with or supported by SigNoz Inc. It adds features to the MIT-licensed Community Edition, starting with generic OpenID Connect login.
+This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is not affiliated with or supported by SigNoz Inc. It adds features to the MIT-licensed Community Edition, starting with login through OpenID Connect and SAML.
 
 - [Install and upgrade](install.md): one Compose file for a new installation, or a new image for an existing one
 - [Login with OpenID Connect](oidc.md): setup for Keycloak, Authentik and Microsoft Entra ID
+- [Login with SAML 2.0](saml.md): setup for Keycloak, Microsoft Entra ID, Okta and Authentik
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
 
@@ -35,7 +36,7 @@ Upstream licenses everything under `ee/` and `cmd/enterprise/` under the [SigNoz
 
 The upstream workflows were removed: they need the private `signoz/primus` repository, or SigNoz credentials for Docker Hub, GoReleaser Pro and Sentry.
 
-The Python integration tests in `tests/integration` build their image from `cmd/community/Dockerfile.integration`. CI runs a part of them with SQLite; the suites are listed in the matrix of `community-integration.yaml`. SAML tests are skipped, and the workflow leaves out tests that activate a license or create custom roles, because this fork has none of these. Before adding a suite to the matrix, check that it does not call `add_license`.
+The Python integration tests in `tests/integration` build their image from `cmd/community/Dockerfile.integration`. CI runs a part of them with SQLite; the suites are listed in the matrix of `community-integration.yaml`. The workflow leaves out tests that activate a license or create custom roles, because this fork has none of these. Before adding a suite to the matrix, check that it does not call `add_license`.
 
 ## Updating to a new upstream release
 
