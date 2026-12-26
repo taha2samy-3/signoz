@@ -1,0 +1,17 @@
+.container {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 24px;
+	padding: 12px;
+	background: var(--l2-background);
+	border: 1px solid var(--l2-border);
+	border-radius: 4px;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+}

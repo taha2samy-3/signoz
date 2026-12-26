@@ -51,7 +51,7 @@ export const singleSignOnMocks = defineStoryMocks({
 		provider: choiceControl<AuthnProvider>('Identity provider', {
 			group: DOMAINS,
 			description:
-				'What each domain authenticates against. Google has no IdP-initiated URL, so that column reports N/A for it.',
+				'What each domain authenticates against. No provider accepts IdP-initiated logins, so that column reports N/A.',
 			options: AUTHN_PROVIDERS,
 			value: 'saml',
 		}),
