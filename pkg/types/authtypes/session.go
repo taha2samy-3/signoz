@@ -66,3 +66,15 @@ func (s *OrgSessionContext) AddWarning(warning error) *OrgSessionContext {
 	s.Warning = errors.AsJSON(warning)
 	return s
 }
+
+func (s *SessionContext) HasCallbackAuthN(provider AuthNProvider) bool {
+	for _, org := range s.Orgs {
+		for _, callback := range org.AuthNSupport.Callback {
+			if callback.Provider == provider {
+				return true
+			}
+		}
+	}
+
+	return false
+}
