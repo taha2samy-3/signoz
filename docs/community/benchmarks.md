@@ -1,42 +1,71 @@
 # Benchmarks and flame graphs
 
-The `community-bench` workflow answers two questions: did a change make the code slower, and where does the time go?
+The `community-bench` workflow answers three questions about a change: is it slower, does it break something under load, and where does the time go? The answer is posted as **one comment on the pull request**, which every push updates.
 
-It runs when Go code changes on `community-plus` or in a pull request, and can be started by hand from the Actions tab.
+## What is measured
 
-1. Runs all Go benchmarks on the baseline and on the current commit, one after the other on the same machine. The baseline is the target branch for a pull request, and the upstream release otherwise.
-2. Compares them with [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat). The table is on the run's summary page.
-3. Runs the benchmarks again with profiling on, and uploads the flame graphs in the `bench` artifact.
+| Job | What it does | What it finds |
+|---|---|---|
+| `system` | Sends about 200,000 spans, 500,000 logs and the metrics of 200 pods through the OpenTelemetry collector into ClickHouse. Then the old and the new server take turns answering the 21 kinds of requests that the main pages send | Slow requests, failed requests, wrong data, memory use, goroutine leaks, slow ClickHouse queries, lost telemetry |
+| `frontend` | Builds the old and the new interface, and opens 9 pages in Chromium against a server with data | Bundle growth, slow pages, a blocked browser, uncaught exceptions, failed requests |
+| `micro` | Runs the Go benchmarks of both versions and compares them with [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) | Slower functions, more allocations |
 
-## Reading the results
+The baseline is the target branch for a pull request, and the upstream release otherwise.
 
-- `~` in the benchstat table means no statistically significant change.
-- GitHub runners are shared machines. Treat a change of a few percent as noise unless it repeats. Allocation counts (`allocs/op`) are much more stable than time.
-- The workflow reports regressions but does not fail on them.
+## When the check fails
 
-| File in the artifact | Content |
+The check fails only for errors that the change introduces:
+
+- requests that fail, but do not fail in the baseline
+- a request that returns other data than the baseline
+- a page with a new exception or failed request
+- a benchmark that did not finish
+
+If a change is meant to return other data, the check fails too. Say so in the pull request.
+
+**Slower results never fail the check**, because GitHub runners are shared machines. A request is marked 🔴 or 🟢 only if every round of one version was slower than every round of the other one, the median changed by at least 10%, and by at least 2 ms.
+
+## Flame graphs
+
+The comment shows pictures. The interactive SVG files are in the artifacts of the run: open one in a browser, click a frame to zoom, and use Search to highlight a function.
+
+| File | Content |
 |---|---|
-| `profiles/*.cpu.svg` | Flame graph of CPU time |
-| `profiles/*.mem.svg` | Flame graph of allocated bytes |
-| `profiles/*.pprof` | Raw profiles for `go tool pprof` |
-| `benchstat.txt` | The comparison table |
+| `system/current.cpu.svg` | CPU time of the server under load |
+| `system/current.mem.svg` | Memory that the server allocates under load |
+| `system/diff.cpu.svg`, `diff.mem.svg` | Difference from the baseline: red is more, blue is less |
+| `system/clickhouse.cpu.svg` | CPU time inside ClickHouse |
+| `frontend/profile.*.svg` | CPU time in the browser, per page |
+| `micro/profiles/*.svg` | CPU time and allocations of the Go benchmarks |
 
-Open an SVG in a browser: click a frame to zoom, and use Search to highlight a function. **Width is cost, height is only call depth.** Look for wide frames near the top of a stack: that is where the time is spent.
+**Width is cost, height is only call depth.** Look for wide frames near the top of a stack: that is where the time is spent.
 
 ## Running locally
 
-```bash
-scripts/bench/run.sh /tmp/bench                                  # everything
-BENCH_FILTER=BucketCache scripts/bench/run.sh /tmp/bench ./pkg/querier
+The load test needs Docker, and about 6 GB of free memory.
 
-# With profiles; go tool pprof has an interactive flame graph view
-PROFILE=1 BENCH_COUNT=1 scripts/bench/run.sh /tmp/bench ./pkg/querier
-go tool pprof -http=: /tmp/bench/pkg-querier.cpu.pprof
+```bash
+git clone https://github.com/brendangregg/FlameGraph /tmp/FlameGraph
+export FLAMEGRAPH_DIR=/tmp/FlameGraph
+
+go build -o /tmp/current ./cmd/community      # and the same for the old version
+scripts/bench/system.sh /tmp/bench /tmp/baseline /tmp/current
+python3 scripts/bench/report.py /tmp/results --baseline old --current new   # expects /tmp/results/system
+
+docker compose -f scripts/bench/stack/compose.yaml down -v                  # remove the data
+```
+
+Only the Go benchmarks, without Docker:
+
+```bash
+BENCH_FILTER=BucketCache scripts/bench/run.sh /tmp/micro ./pkg/querier
+PROFILE=1 BENCH_COUNT=1 scripts/bench/run.sh /tmp/micro ./pkg/querier
+go tool pprof -http=: /tmp/micro/pkg-querier.cpu.pprof
 ```
 
 ## Profiling a running server
 
-SigNoz serves pprof on port 6060 by default. To see what a real server is doing under load:
+SigNoz serves pprof on port 6060 by default:
 
 ```bash
 go tool pprof -http=: 'http://localhost:6060/debug/pprof/profile?seconds=30'
@@ -44,6 +73,14 @@ go tool pprof -http=: 'http://localhost:6060/debug/pprof/profile?seconds=30'
 
 The default address is `0.0.0.0:6060` and the endpoint has no login. Do not expose the port, or set `SIGNOZ_PPROF_ADDRESS=127.0.0.1:6060`.
 
-## What is covered
+## Adding to it
 
-Upstream has 16 benchmark functions, all in two places: the query result cache (`pkg/querier`) and formula evaluation (`pkg/types/querybuildertypes/querybuildertypesv5`). They do not cover ClickHouse, HTTP handling, ingestion or the frontend, so they cannot show the bottleneck of the whole system. The load benchmark in phase 0 of the [roadmap](ROADMAP.md) is meant for that.
+- **A request**: add it to `scenarios` in `scripts/bench/loadtest/run.go`.
+- **A page**: add it to `PAGES` in `scripts/bench/frontend/pages.mjs`.
+- **A Go benchmark**: any `Benchmark` function is picked up.
+
+## What is not covered
+
+- The collector is a separate SigNoz repository. The load test shows how fast it stores data, but does not compare versions of it.
+- Alert evaluation, and data sets larger than one hour.
+- Time spent waiting for locks: Go only records it with extra settings that slow the server down.

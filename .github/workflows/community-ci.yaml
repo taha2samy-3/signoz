@@ -45,6 +45,19 @@ jobs:
             exit 1
           fi
 
+  bench-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: shellcheck -x -P SCRIPTDIR -e SC1091 scripts/bench/*.sh scripts/bench/stack/up.sh
+      - run: python3 -m unittest discover -v -s scripts/bench -p '*_test.py'
+      - run: npm test --prefix scripts/bench/frontend
+      - run: docker compose -f scripts/bench/stack/compose.yaml config -q
+
   go-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -63,8 +76,10 @@ jobs:
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - name: build
         run: go build ./...
+      # Generated parsers have unreachable code, and one Prometheus iterator has
+      # a Seek method that differs from io.Seeker on purpose.
       - name: vet
-        run: go vet ./...
+        run: go vet -unreachable=false -stdmethods=false ./...
 
   go-test:
     runs-on: ubuntu-latest

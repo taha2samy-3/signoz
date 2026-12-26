@@ -11,6 +11,7 @@ This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is 
 |---|---|
 | `community-plus` | The fork. All work goes here. Based on upstream `v0.157.2`. |
 | `main` | Copy of upstream `main`. Never commit to it. |
+| `bench-results` | Pictures for the performance reports. Written by CI. |
 
 ## Licensing rules
 
@@ -26,7 +27,7 @@ Upstream licenses everything under `ee/` and `cmd/enterprise/` under the [SigNoz
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `community-ci` | every push and pull request | License guard, Go build, vet and tests, generated files, frontend types, lint, format and tests, Docker image build |
-| `community-bench` | changes to Go code | Benchmarks against a baseline, flame graphs |
+| `community-bench` | every push and pull request that changes code | Compares performance with a baseline, and reports it as a comment with flame graphs |
 
 The upstream workflows were removed: they need the private `signoz/primus` repository, or SigNoz credentials for Docker Hub, GoReleaser Pro and Sentry.
 
