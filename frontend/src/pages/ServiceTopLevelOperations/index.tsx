@@ -7,6 +7,7 @@ import { AppLink } from 'lib/router/AppLink';
 import { useAppParams } from 'lib/router/useAppParams';
 import { Alert, Table } from 'antd';
 import { Typography } from '@signozhq/ui/typography';
+import PageTitle from 'components/PageTitle/PageTitle';
 import ROUTES from 'constants/routes';
 import { useAssistantContext } from 'container/AIAssistant/pageContext/hooks/useAssistantContext';
 import useErrorNotification from 'hooks/useErrorNotification';
@@ -113,6 +114,7 @@ export default function ServiceTopLevelOperations(): JSX.Element {
 
 	return (
 		<div className="container">
+			<PageTitle name={servicename} type="Service Operations" />
 			<Typography
 				variant="paragraph"
 				size="medium"

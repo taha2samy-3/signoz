@@ -3,6 +3,7 @@ package telemetrytypestest
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/SigNoz/signoz/pkg/types/metrictypes"
 	"github.com/SigNoz/signoz/pkg/types/telemetrytypes"
@@ -18,6 +19,7 @@ type MockMetadataStore struct {
 	TemporalityMap             map[string]metrictypes.Temporality
 	TypeMap                    map[string]metrictypes.Type
 	ReducedMap                 map[string]bool
+	ReportingIntervalMap       map[string]time.Duration
 	PromotedPathsMap           map[telemetrytypes.Signal]map[string]bool
 	LogsJSONIndexes            []telemetrytypes.TelemetryFieldKeySkipIndex
 	MaterializedKeys           []*telemetrytypes.TelemetryFieldKey
@@ -354,6 +356,17 @@ func (m *MockMetadataStore) FetchTemporalityAndTypeMulti(ctx context.Context, or
 	}
 
 	return temporalities, types, reduced, nil
+}
+
+// FetchMetricReportingIntervalMulti fetches the reporting interval for multiple metrics.
+func (m *MockMetadataStore) FetchMetricReportingIntervalMulti(_ context.Context, _ valuer.UUID, _, _ uint64, metricNames ...string) (map[string]time.Duration, error) {
+	intervals := make(map[string]time.Duration)
+	for _, metricName := range metricNames {
+		if interval, exists := m.ReportingIntervalMap[metricName]; exists {
+			intervals[metricName] = interval
+		}
+	}
+	return intervals, nil
 }
 
 // SetTemporality sets the temporality for a metric in the mock store.

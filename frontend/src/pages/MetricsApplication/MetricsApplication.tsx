@@ -1,7 +1,9 @@
 import { KnownContextTargetKindDTO } from '@signozhq/noz-client';
+import { Typography } from '@signozhq/ui/typography';
 import { Tabs, TabsProps } from 'antd';
 import { buildRoutePath } from 'lib/router/buildRoutePath';
 import { useAppParams } from 'lib/router/useAppParams';
+import PageTitle from 'components/PageTitle/PageTitle';
 import { QueryParams } from 'constants/query';
 import ROUTES from 'constants/routes';
 import { useAssistantContext } from 'container/AIAssistant/pageContext/hooks/useAssistantContext';
@@ -18,9 +20,11 @@ import { MetricsApplicationTab, TAB_KEY_VS_LABEL } from './types';
 import useMetricsApplicationTabKey from './useMetricsApplicationTabKey';
 
 import './MetricsApplication.styles.scss';
+import styles from './MetricsApplication.module.scss';
 
 function MetricsApplication(): JSX.Element {
 	const { servicename } = useAppParams<'servicename'>();
+	const displayName = decodeURIComponent(servicename ?? '');
 
 	const activeKey = useMetricsApplicationTabKey();
 
@@ -59,8 +63,22 @@ function MetricsApplication(): JSX.Element {
 
 	return (
 		<div className="metrics-application-container">
+			<PageTitle name={displayName} type="Service" />
 			<ResourceAttributesFilter />
-			<ApDexApplication />
+			<div className={styles.header}>
+				<Typography
+					variant="label"
+					size="large"
+					weight="bold"
+					color="main"
+					as="h1"
+					textOverflow="ellipsis"
+					testId="service-name"
+				>
+					{displayName}
+				</Typography>
+				<ApDexApplication />
+			</div>
 			<Tabs
 				items={items}
 				activeKey={activeKey}

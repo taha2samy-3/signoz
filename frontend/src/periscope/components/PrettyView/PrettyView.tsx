@@ -157,10 +157,7 @@ function PrettyView({
 
 			// Pin action
 			if (isActionVisible('pin', context.isNested) && !context.isNested) {
-				const resolvedPath =
-					displayKeyToForwardPath[context.fieldKey] || context.fieldKeyPath;
-				const serialized = serializeKeyPath(resolvedPath);
-				const pinned = isPinned(serialized);
+				const pinned = isPinned(serializeKeyPath(context.fieldKeyPath));
 
 				items.push({
 					type: 'item',
@@ -168,18 +165,14 @@ function PrettyView({
 					label: pinned ? 'Unpin field' : 'Pin field',
 					prefix: pinned ? <PinOff size={12} /> : <Pin size={12} />,
 					onClick: (): void => {
-						togglePin(resolvedPath);
+						togglePin(context.fieldKeyPath);
 					},
 				});
 			}
 
 			// Custom actions (filter, group, etc.)
 			if (actions && actions.length > 0) {
-				const leafKey = getLeafKeyFromPath(
-					context.fieldKeyPath,
-					context.fieldKey,
-					displayKeyToForwardPath,
-				);
+				const leafKey = getLeafKeyFromPath(context.fieldKeyPath, context.fieldKey);
 
 				const visibleCustomActions = actions.filter(
 					(action) =>
@@ -201,7 +194,7 @@ function PrettyView({
 
 			return items;
 		},
-		[actions, isActionVisible, isPinned, togglePin, displayKeyToForwardPath],
+		[actions, isActionVisible, isPinned, togglePin, setCopy],
 	);
 
 	const renderWithActions = useCallback(
@@ -293,17 +286,20 @@ function PrettyView({
 			value: unknown,
 			...keyPath: KeyPath
 		): React.ReactNode => {
-			const forwardPath = keyPathToForward(keyPath);
-			const custom = renderLeafValue?.(value, keyPath);
+			const fieldKey = keyPathToDisplayString(keyPath);
+			// A pinned row is flat: its only key is the display key of the real path.
+			const fieldKeyPath =
+				displayKeyToForwardPath[fieldKey] ?? keyPathToForward(keyPath);
+			const custom = renderLeafValue?.(value, [...fieldKeyPath].reverse());
 			return renderWithActions({
 				content: custom ?? String(valueAsString),
-				fieldKey: keyPathToDisplayString(keyPath),
-				fieldKeyPath: forwardPath,
+				fieldKey,
+				fieldKeyPath,
 				value,
 				isNested: typeof value === 'object' && value !== null,
 			});
 		},
-		[renderWithActions, renderLeafValue],
+		[renderWithActions, renderLeafValue, displayKeyToForwardPath],
 	);
 
 	const pinnedLabelRenderer = useCallback(
@@ -312,15 +308,19 @@ function PrettyView({
 			const entry = pinnedEntries.find((e) => e.displayKey === displayKey);
 			return (
 				<span className="pretty-view__pinned-label">
-					<Pin
-						size={12}
-						className="pretty-view__pinned-icon"
+					<button
+						type="button"
+						className="pretty-view__unpin"
+						aria-label={`Unpin ${displayKey}`}
+						data-testid={`pretty-view-unpin-${displayKey}`}
 						onClick={(): void => {
 							if (entry) {
 								togglePin(entry.forwardPath);
 							}
 						}}
-					/>
+					>
+						<Pin size={12} />
+					</button>
 					<span>{displayKey}</span>
 				</span>
 			);
@@ -345,7 +345,7 @@ function PrettyView({
 			)}
 
 			{showPinned && Object.keys(filteredPinnedData).length > 0 && (
-				<div className="pretty-view__pinned">
+				<div className="pretty-view__pinned" data-testid="pretty-view-pinned">
 					<div className="pretty-view__pinned-header">PINNED ITEMS</div>
 					<JSONTree
 						key={`pinned-${searchQuery}`}

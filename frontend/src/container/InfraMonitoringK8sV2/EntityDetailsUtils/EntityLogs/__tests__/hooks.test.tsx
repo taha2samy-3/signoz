@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 import {
+	MockLogsOptions,
 	mockQueryRangeV5WithError,
 	mockQueryRangeV5WithLogsResponse,
 } from '../../../../../__tests__/query_range_v5.util';
@@ -143,19 +144,22 @@ describe('useInfiniteEntityLogs', () => {
 	describe('load more functionality', () => {
 		it('should fetch next page when loadMoreLogs is called', async () => {
 			const requestCount = { count: 0 };
+			const cursors: (string | undefined)[] = [];
 
 			mockQueryRangeV5WithLogsResponse({
 				pageSize: 100,
 				offset: 0,
 				hasMore: true,
-				onReceiveRequest: () => {
+				onReceiveRequest: async (
+					req,
+				): Promise<Omit<MockLogsOptions, 'onReceiveRequest'>> => {
 					requestCount.count += 1;
+					const body = await req.json();
+					cursors.push(body.compositeQuery.queries[0].spec.cursor);
 
-					if (requestCount.count > 1) {
-						return { offset: 100, pageSize: 100, hasMore: false };
-					}
-
-					return undefined;
+					return requestCount.count > 1
+						? { offset: 100, pageSize: 100, hasMore: false }
+						: { offset: 0, pageSize: 100, hasMore: true };
 				},
 			});
 
@@ -181,6 +185,7 @@ describe('useInfiniteEntityLogs', () => {
 
 			expect(result.current.hasNextPage).toBe(false);
 			expect(requestCount.count).toBe(2);
+			expect(cursors).toStrictEqual([undefined, 'next-cursor-token']);
 		});
 	});
 });

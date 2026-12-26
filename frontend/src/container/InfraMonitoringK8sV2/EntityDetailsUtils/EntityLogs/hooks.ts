@@ -54,23 +54,19 @@ export function useInfiniteEntityLogs({
 		refetch,
 	} = useInfiniteQuery({
 		queryKey: reactQueryKey,
-		queryFn: async ({ pageParam = 0, signal }) => {
+		queryFn: async ({ pageParam, signal }) => {
 			const { query } = getEntityLogsQueryPayload({
 				start: timeRange.startTime,
 				end: timeRange.endTime,
 				expression,
-				offset: pageParam as number,
+				cursor: pageParam,
 				pageSize: DEFAULT_PER_PAGE_VALUE,
 			});
 			return GetMetricQueryRange(query, undefined, signal);
 		},
-		getNextPageParam: (lastPage, allPages) => {
-			const list = lastPage?.payload?.data?.newResult?.data?.result?.[0]?.list;
-			if (!list || list.length < DEFAULT_PER_PAGE_VALUE) {
-				return;
-			}
-			return allPages.length * DEFAULT_PER_PAGE_VALUE;
-		},
+		getNextPageParam: (lastPage) =>
+			lastPage?.payload?.data?.newResult?.data?.result?.[0]?.nextCursor ||
+			undefined,
 		enabled: !!expression?.trim(),
 	});
 

@@ -1,12 +1,16 @@
+// eslint-disable-next-line no-restricted-imports
+import { Provider } from 'react-redux';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { PANEL_TYPES } from 'constants/queryBuilder';
 import ROUTES from 'constants/routes';
 import { useGetExplorerQueryRange } from 'hooks/queryBuilder/useGetExplorerQueryRange';
 import { PreferenceContextProvider } from 'providers/preferences/context/PreferenceContextProvider';
 import { QueryBuilderContext } from 'providers/QueryBuilder';
+import store from 'store';
 import { mockAppLocation } from 'tests/router-mocks';
 import { act, render } from 'tests/test-utils';
-import { Query } from 'types/api/queryBuilder/queryBuilderData';
+import { UPDATE_TIME_INTERVAL } from 'types/actions/globalTime';
+import { IBuilderQuery, Query } from 'types/api/queryBuilder/queryBuilderData';
 
 import LogsExplorerViews from '..';
 import {
@@ -80,6 +84,29 @@ const getRequestedOffsets = (): number[] => {
 		}
 	});
 	return offsets;
+};
+
+const pageOf = (nextCursor: string, rows = 1): object => {
+	const [result] =
+		logsQueryRangeSuccessNewFormatResponse.data.newResult.data.result;
+	return {
+		data: {
+			result: [],
+			newResult: {
+				data: {
+					result: [{ ...result, list: result.list.slice(0, rows), nextCursor }],
+				},
+			},
+		},
+	};
+};
+
+const firstPage = { payload: pageOf('after-page-1') };
+const emptyPage = { payload: pageOf('', 0) };
+
+const getLastRequest = (): IBuilderQuery | undefined => {
+	const [query] = jest.mocked(useGetExplorerQueryRange).mock.lastCall ?? [];
+	return query?.builder.queryData[0];
 };
 
 function views(): JSX.Element {
@@ -162,5 +189,86 @@ describe('LogsExplorerViews infinite scroll', () => {
 		});
 
 		expect(getRequestedOffsets()).toStrictEqual([0, 1, 2]);
+	});
+
+	it('continues from the cursor of the last page instead of an offset', () => {
+		const pages = new Map([
+			[undefined, { payload: pageOf('after-page-1') }],
+			['after-page-1', { payload: pageOf('after-page-2') }],
+			['after-page-2', { payload: pageOf('') }],
+		]);
+		(useGetExplorerQueryRange as jest.Mock).mockImplementation(
+			(query: Query | null) => ({
+				data: query && pages.get(query.builder.queryData[0].cursor),
+				isLoading: false,
+				isFetching: false,
+			}),
+		);
+
+		render(views());
+		expect(getLastRequest()).toMatchObject({ offset: 0 });
+		expect(getLastRequest()).not.toHaveProperty('cursor');
+
+		act(() => {
+			mockOnEndReached();
+		});
+		expect(getLastRequest()).toMatchObject({
+			offset: 0,
+			cursor: 'after-page-1',
+		});
+	});
+
+	it('asks for no more pages after a page that is not full', () => {
+		(useGetExplorerQueryRange as jest.Mock).mockImplementation(
+			(query: Query | null) => ({
+				data:
+					query &&
+					(query.builder.queryData[0].cursor === 'after-page-1'
+						? emptyPage
+						: firstPage),
+				isLoading: false,
+				isFetching: false,
+			}),
+		);
+
+		render(views());
+		act(() => {
+			mockOnEndReached();
+		});
+		const lastPageRequest = getLastRequest();
+		act(() => {
+			mockOnEndReached();
+		});
+
+		expect(lastPageRequest).toMatchObject({ cursor: 'after-page-1' });
+		expect(getLastRequest()).toBe(lastPageRequest);
+	});
+
+	it('starts again when only the end of the time range changes', () => {
+		(useGetExplorerQueryRange as jest.Mock).mockImplementation(
+			(query: Query | null) => ({
+				data: query && firstPage,
+				isLoading: false,
+				isFetching: false,
+			}),
+		);
+		const setTimeRange = (maxTime: number): void => {
+			store.dispatch({
+				type: UPDATE_TIME_INTERVAL,
+				payload: { selectedTime: 'custom', minTime: 1000, maxTime },
+			});
+		};
+		setTimeRange(2000);
+
+		render(<Provider store={store}>{views()}</Provider>);
+		act(() => {
+			mockOnEndReached();
+		});
+		expect(getLastRequest()).toMatchObject({ cursor: 'after-page-1' });
+
+		act(() => {
+			setTimeRange(3000);
+		});
+		expect(getLastRequest()).not.toHaveProperty('cursor');
 	});
 });

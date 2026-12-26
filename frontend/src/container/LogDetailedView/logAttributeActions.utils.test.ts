@@ -1,6 +1,7 @@
 import { MetricsType } from 'container/MetricsApplication/constant';
 
 import {
+	buildLogColumn,
 	buildLogFilterTarget,
 	toTypedFilterValue,
 } from './logAttributeActions.utils';
@@ -242,5 +243,60 @@ describe('toTypedFilterValue', () => {
 	it('passes strings through unchanged (no numeric inference)', () => {
 		expect(run('unknown_service')).toBe('unknown_service');
 		expect(typeof run('12345')).toBe('string');
+	});
+});
+
+describe('buildLogColumn', () => {
+	it.each([
+		{
+			name: 'string attribute',
+			path: ['attributes', 'http.route'],
+			value: '/pay',
+			column: {
+				name: 'http.route',
+				fieldContext: 'attribute',
+				fieldDataType: 'string',
+			},
+		},
+		{
+			name: 'number attribute',
+			path: ['attributes', 'http.status_code'],
+			value: 502,
+			column: {
+				name: 'http.status_code',
+				fieldContext: 'attribute',
+				fieldDataType: 'number',
+			},
+		},
+		{
+			name: 'resource',
+			path: ['resource', 'service.name'],
+			value: 'checkout',
+			column: {
+				name: 'service.name',
+				fieldContext: 'resource',
+				fieldDataType: 'string',
+			},
+		},
+		{
+			name: 'top-level field',
+			path: ['trace_id'],
+			value: 'abc',
+			column: { name: 'trace_id', fieldContext: 'log', fieldDataType: 'string' },
+		},
+	])('maps a $name to its list column', ({ path, value, column }) => {
+		expect(buildLogColumn(path, value)).toStrictEqual({
+			signal: 'logs',
+			...column,
+		});
+	});
+
+	it.each([
+		{ name: 'the body, which is always shown', path: ['body'] },
+		{ name: 'a path inside the body', path: ['body', 'user', 'id'] },
+		{ name: 'a value inside a JSON attribute', path: ['attributes', 'a', 'b'] },
+		{ name: 'an array element', path: ['body', 'tags', 0] },
+	])('has no column for $name', ({ path }) => {
+		expect(buildLogColumn(path)).toBeUndefined();
 	});
 });

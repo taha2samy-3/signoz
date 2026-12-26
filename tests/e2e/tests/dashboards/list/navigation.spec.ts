@@ -19,7 +19,7 @@ test.describe('Dashboards — list navigation', () => {
 
 		await dashboardList.open(name);
 
-		await expect(page).toHaveTitle('SigNoz | All Dashboards');
+		await expect(page).toHaveTitle('All Dashboards | SigNoz');
 		await expect(dashboardList.heading()).toHaveText('All dashboards');
 		await expect(dashboardList.search()).toBeVisible();
 		await expect(dashboardList.newDashboardButton()).toBeVisible();
@@ -69,7 +69,7 @@ test.describe('Dashboards — list navigation', () => {
 		await dashboardList.sidebarDashboards().click();
 
 		await expect(page).toHaveURL(LIST_URL);
-		await expect(page).toHaveTitle('SigNoz | All Dashboards');
+		await expect(page).toHaveTitle('All Dashboards | SigNoz');
 	});
 
 	test('TC-05 the sidebar Dashboards entry leaves a dashboard for the list', async ({

@@ -50,6 +50,20 @@ describe('MetricsApplication', () => {
 		});
 	});
 
+	it('names the service in the page and in the browser tab', async () => {
+		render(<MetricsApplication />, undefined, {
+			initialRoute: '/services/api%2Fworker',
+			routePath: ROUTES.SERVICE_METRICS,
+		});
+
+		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+			'api/worker',
+		);
+		await waitFor(() =>
+			expect(document.title).toBe('api/worker - Service | SigNoz'),
+		);
+	});
+
 	it('sends the service and the tab a deep link opens', () => {
 		render(<MetricsApplication />, undefined, {
 			initialRoute: '/services/checkout?tab=DB_CALL_METRICS',

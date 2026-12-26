@@ -43,6 +43,10 @@ var (
 	ErrFailedToGetRelatedValues = errors.Newf(errors.TypeInternal, errors.CodeInternal, "failed to get related values")
 )
 
+// reportingIntervalWindow is read from the end of a range to tell how often a
+// metric is sent; long enough for two samples at the usual intervals.
+const reportingIntervalWindow = 10 * time.Minute
+
 type telemetryMetaStore struct {
 	logger                         *slog.Logger
 	telemetrystore                 telemetrystore.TelemetryStore
@@ -2190,6 +2194,64 @@ func (t *telemetryMetaStore) fetchTemporalityTypeForTable(ctx context.Context, t
 	}
 
 	return temporalities, types, nil
+}
+
+func (t *telemetryMetaStore) FetchMetricReportingIntervalMulti(ctx context.Context, _ valuer.UUID, queryTimeRangeStartTs, queryTimeRangeEndTs uint64, metricNames ...string) (map[string]time.Duration, error) {
+	intervals := make(map[string]time.Duration)
+	if len(metricNames) == 0 {
+		return intervals, nil
+	}
+	ctx = ctxtypes.NewContextWithCommentVals(ctx, map[string]string{
+		instrumentationtypes.TelemetrySignal:  telemetrytypes.SignalMetrics.StringValue(),
+		instrumentationtypes.CodeNamespace:    "metadata",
+		instrumentationtypes.CodeFunctionName: "FetchMetricReportingIntervalMulti",
+	})
+
+	windowStart := queryTimeRangeStartTs
+	if windowMs := uint64(reportingIntervalWindow.Milliseconds()); queryTimeRangeEndTs > windowMs {
+		windowStart = max(windowStart, queryTimeRangeEndTs-windowMs)
+	}
+
+	// the median gap of a series ignores the time it was not running
+	perSeries := sqlbuilder.NewSelectBuilder()
+	perSeries.Select(
+		"metric_name",
+		"arrayReduce('quantileExact(0.5)', arrayPopFront(arrayDifference(arraySort(groupUniqArray(unix_milli))))) AS series_interval",
+	)
+	perSeries.From(t.metricsDBName + "." + metricstelemetryschema.SamplesV4TableName)
+	perSeries.Where(
+		perSeries.In("metric_name", metricNames),
+		perSeries.GTE("unix_milli", windowStart),
+		perSeries.LT("unix_milli", queryTimeRangeEndTs),
+	)
+	perSeries.GroupBy("metric_name", "fingerprint")
+	perSeries.Having("uniqExact(unix_milli) > 1")
+
+	sb := sqlbuilder.NewSelectBuilder()
+	sb.Select("metric_name", "toInt64(max(series_interval)) AS reporting_interval")
+	sb.From(sb.BuilderAs(perSeries, "series"))
+	sb.GroupBy("metric_name")
+
+	query, args := sb.BuildWithFlavor(sqlbuilder.ClickHouse)
+	rows, err := t.telemetrystore.ClickhouseDB().Query(ctx, query, args...)
+	if err != nil {
+		return nil, errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to fetch metric reporting interval")
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var metricName string
+		var intervalMs int64
+		if err := rows.Scan(&metricName, &intervalMs); err != nil {
+			return nil, errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "failed to scan metric reporting interval")
+		}
+		intervals[metricName] = time.Duration(intervalMs) * time.Millisecond
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrapf(err, errors.TypeInternal, errors.CodeInternal, "error iterating over metric reporting intervals")
+	}
+
+	return intervals, nil
 }
 
 func (t *telemetryMetaStore) fetchMeterSourceMetricsTemporalityAndType(ctx context.Context, metricNames ...string) (map[string]metrictypes.Temporality, map[string]metrictypes.Type, error) {
