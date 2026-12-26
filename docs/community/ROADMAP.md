@@ -8,7 +8,7 @@ How the list was made (December 2026):
 - **Requested**: open issues in the upstream repository, with 👍 counts.
 - **Dynatrace**: capabilities in the public [Dynatrace documentation](https://docs.dynatrace.com/docs/discover-dynatrace/platform) that SigNoz has no equivalent for.
 
-## Phase 0: Foundation
+## Phase 0: Foundation: done
 
 | Item | Size | Status |
 |---|---|---|
@@ -30,9 +30,9 @@ Found with the benchmarks. Measured on every pull request.
 | Keep permission checks in memory. About 15% of server CPU under load, but a removed permission must take effect at once | M | Planned |
 | Read fewer rows for the newest logs. Smaller time windows would slow down searches with few matches | M | Not started; measure first |
 
-## Phase 1: Login
+## Phase 1: Login: done
 
-### 1.1 Generic OpenID Connect (first feature): done
+### 1.1 Generic OpenID Connect
 
 Most requested login feature: [#1188](https://github.com/SigNoz/signoz/issues/1188), 31 👍, open since 2022. See the [setup guide](oidc.md).
 
@@ -50,10 +50,9 @@ Not included:
 
 SAML 2.0 is done, see the [setup guide](saml.md). It has no login that starts at the identity provider, no encrypted assertions and no single logout.
 
-| Item | Size | Source |
-|---|---|---|
-| Trusted-header login behind a proxy such as `oauth2-proxy` or Authelia | M | [#6197](https://github.com/SigNoz/signoz/issues/6197); unmerged upstream [PR #11245](https://github.com/SigNoz/signoz/pull/11245) |
-| Two-factor codes (TOTP) for password login: done, see the [guide](totp.md) | M | [#13754](https://github.com/SigNoz/signoz/issues/13754) |
+Two-factor codes (TOTP) for password login are done, see the [guide](totp.md). They were requested in [#13754](https://github.com/SigNoz/signoz/issues/13754).
+
+Not planned: login through the header of a trusted proxy ([#6197](https://github.com/SigNoz/signoz/issues/6197)). OpenID Connect and SAML cover the same providers.
 
 ## Phase 2: Interface improvements: done
 
