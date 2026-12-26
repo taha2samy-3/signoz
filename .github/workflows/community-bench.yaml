@@ -181,7 +181,7 @@ jobs:
 
   frontend:
     needs: [commits, build-server, build-web]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.57 has no Chromium for 26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

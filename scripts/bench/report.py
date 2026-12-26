@@ -262,7 +262,7 @@ class Report:
                 lines.append("")
         if not self.problems and not self.changes:
             lines += ["✅ No errors, and no clear change in performance.", ""]
-        text = "\n".join(lines)
+        text = "\n".join(lines) + "\n"
         for title, body in self.sections:
             section = f"### {title}\n\n{body}\n\n"
             if len(text) + len(section) > LIMIT:

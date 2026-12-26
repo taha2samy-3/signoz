@@ -85,6 +85,7 @@ class SystemReportTest(unittest.TestCase):
         self.assertTrue(text.startswith(report.MARKER))
         self.assertIn("No errors, and no clear change", text)
         self.assertIn("| Peak memory | 3.0 MB | 3.0 MB | +0% |  |", text)
+        self.assertNotRegex(text, r"[^\n]\n### ")
 
     def test_slower_is_reported_but_is_not_a_problem(self):
         result = self.build(request(20), request(40))
