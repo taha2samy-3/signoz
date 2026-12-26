@@ -1,30 +1,20 @@
-# Benchmarks this fork against a baseline and publishes CPU and allocation
-# flame graphs. See docs/community/benchmarks.md.
+# Compares performance with a baseline, and reports it as a pull request comment.
+# See docs/community/benchmarks.md.
 name: community-bench
 
 on:
   push:
     branches:
       - community-plus
-    paths:
-      - "**.go"
-      - go.mod
-      - go.sum
-      - scripts/bench/**
-      - .github/workflows/community-bench.yaml
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
     branches:
       - community-plus
-    paths:
-      - "**.go"
-      - go.mod
-      - go.sum
-      - scripts/bench/**
-      - .github/workflows/community-bench.yaml
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
       baseline:
-        description: "Commit to compare against (full SHA; default: upstream base)"
+        description: "Commit to compare with (full SHA; default: upstream base)"
         required: false
         type: string
 
@@ -37,17 +27,84 @@ concurrency:
 
 env:
   GO_VERSION: "1.27"
+  NODE_VERSION: "22"
+  PNPM_VERSION: "10"
   # Upstream commit this fork is based on (v0.157.2). Update when syncing.
   UPSTREAM_BASE: d488844b843d8da66d2232293d4ba4532254be7a
   FLAMEGRAPH_REF: 41fee1f99f9276008b7cd112fca19dc3ea84ac32
   BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
+  FLAMEGRAPH_DIR: ${{ github.workspace }}/.flamegraph
 
 jobs:
-  go-bench:
+  commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      baseline: ${{ steps.pick.outputs.baseline }}
+      current: ${{ steps.pick.outputs.current }}
+    steps:
+      - id: pick
+        env:
+          BASELINE: ${{ inputs.baseline || github.event.pull_request.base.sha || env.UPSTREAM_BASE }}
+          CURRENT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the baseline must be a full commit SHA"; exit 1; }
+          echo "baseline=$BASELINE" >> "$GITHUB_OUTPUT"
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+
+  build-server:
+    needs: commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        version: [baseline, current]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.commits.outputs[matrix.version] }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: go build -tags timetzdata -o server-${{ matrix.version }} ./cmd/community
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-server-${{ matrix.version }}
+          path: server-${{ matrix.version }}
+          retention-days: 1
+
+  build-web:
+    needs: commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        version: [baseline, current]
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.commits.outputs[matrix.version] }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: make js-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-web-${{ matrix.version }}
+          path: frontend/build
+          retention-days: 1
+
+  micro:
+    needs: commits
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      BASELINE: ${{ inputs.baseline || github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -58,53 +115,203 @@ jobs:
           repository: brendangregg/FlameGraph
           ref: ${{ env.FLAMEGRAPH_REF }}
           path: .flamegraph
-      - name: check out baseline
-        run: |
-          base="${BASELINE:-$UPSTREAM_BASE}"
-          git fetch --depth=1 origin "$base"
-          git worktree add --detach "$RUNNER_TEMP/baseline" "$base"
-          echo "BASELINE=$base" >> "$GITHUB_ENV"
-      # Both runs use the same runner, one after the other, so that the
-      # comparison is not affected by differences between machines.
+      # Both versions run on the same machine, one after the other. Otherwise
+      # the comparison would show the difference between two machines.
       - name: benchmark baseline
+        env:
+          BASELINE: ${{ needs.commits.outputs.baseline }}
         run: |
+          git fetch --depth=1 origin "$BASELINE"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
           script="$PWD/scripts/bench/run.sh"
           cd "$RUNNER_TEMP/baseline"
-          "$script" "$RUNNER_TEMP/bench/baseline"
+          "$script" "$RUNNER_TEMP/micro/baseline"
       - name: benchmark current
-        run: scripts/bench/run.sh "$RUNNER_TEMP/bench/current"
+        run: scripts/bench/run.sh "$RUNNER_TEMP/micro/current"
       # Profiling slows benchmarks down, so profiles come from a separate run.
       - name: profile current
         env:
           PROFILE: "1"
           BENCH_COUNT: "1"
           BENCH_TIME: 1s
-          FLAMEGRAPH_DIR: ${{ github.workspace }}/.flamegraph
-        run: scripts/bench/run.sh "$RUNNER_TEMP/bench/profiles"
+        run: scripts/bench/run.sh "$RUNNER_TEMP/micro/profiles"
       - name: compare
         run: |
-          cd "$RUNNER_TEMP/bench"
+          cd "$RUNNER_TEMP/micro"
           go run "golang.org/x/perf/cmd/benchstat@$BENCHSTAT_VERSION" baseline=baseline/bench.txt current=current/bench.txt | tee benchstat.txt
-          {
-            echo "## Benchmarks vs \`${BASELINE:0:9}\`"
-            echo
-            echo "\`~\` means no statistically significant change. Flame graphs are in the **bench** artifact."
-            echo
-            echo '```'
-            cat benchstat.txt
-            echo '```'
-            for f in profiles/*.top.txt; do
-              echo "<details><summary>$(basename "$f" .top.txt)</summary>"
-              echo
-              echo '```'
-              cat "$f"
-              echo '```'
-              echo "</details>"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bench
-          path: ${{ runner.temp }}/bench
+          name: bench-micro
+          path: ${{ runner.temp }}/micro
           retention-days: 30
+
+  system:
+    needs: [commits, build-server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/checkout@v4
+        with:
+          repository: brendangregg/FlameGraph
+          ref: ${{ env.FLAMEGRAPH_REF }}
+          path: .flamegraph
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-server-*
+          path: ${{ runner.temp }}/build
+          merge-multiple: true
+      - name: load test
+        run: |
+          chmod +x "$RUNNER_TEMP"/build/server-*
+          scripts/bench/system.sh "$RUNNER_TEMP/system" "$RUNNER_TEMP/build/server-baseline" "$RUNNER_TEMP/build/server-current"
+      - name: storage logs
+        if: failure()
+        run: docker compose -f scripts/bench/stack/compose.yaml logs --tail 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-system
+          path: ${{ runner.temp }}/system
+          retention-days: 30
+
+  frontend:
+    needs: [commits, build-server, build-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/checkout@v4
+        with:
+          repository: brendangregg/FlameGraph
+          ref: ${{ env.FLAMEGRAPH_REF }}
+          path: .flamegraph
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: ${{ runner.temp }}/build
+      - name: browser
+        run: |
+          cd scripts/bench/frontend
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: load pages
+        env:
+          SEED_FLAGS: -traces 5000 -logs 100000 -pods 40
+        run: |
+          server="$RUNNER_TEMP/build/build-server-current/server-current"
+          chmod +x "$server"
+          scripts/bench/frontend.sh "$RUNNER_TEMP/frontend" "$server" "$RUNNER_TEMP/build/build-web-baseline" "$RUNNER_TEMP/build/build-web-current"
+      - name: storage logs
+        if: failure()
+        run: docker compose -f scripts/bench/stack/compose.yaml logs --tail 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-frontend
+          path: ${{ runner.temp }}/frontend
+          retention-days: 30
+
+  report:
+    needs: [commits, micro, system, frontend]
+    if: ${{ !cancelled() && needs.commits.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # pictures of the flame graphs, on the bench-results branch
+      pull-requests: write # the comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      # Pull requests from other repositories get a read-only token.
+      CAN_WRITE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bench-*
+          path: ${{ runner.temp }}/artifacts
+      - name: collect results
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          for part in micro system frontend; do
+            [ ! -d "$RUNNER_TEMP/artifacts/bench-$part" ] || mv "$RUNNER_TEMP/artifacts/bench-$part" "$RUNNER_TEMP/results/$part"
+          done
+      # GitHub does not show SVG files from artifacts in a comment, so PNG
+      # copies go to a branch that holds nothing else.
+      - name: publish pictures
+        id: pictures
+        if: env.CAN_WRITE == 'true'
+        run: |
+          sudo apt-get install -y -qq librsvg2-bin > /dev/null
+          cd "$RUNNER_TEMP"
+          folder="${PULL_REQUEST:+pr-$PULL_REQUEST}"
+          folder="${folder:-community-plus}/$GITHUB_RUN_ID"
+          mkdir -p "pictures/$folder"
+          while read -r name file; do
+            [ ! -s "results/$file" ] || rsvg-convert --unlimited -w 1600 "results/$file" -o "pictures/$folder/$name.png"
+          done <<'LIST'
+          server-cpu system/current.cpu.svg
+          server-mem system/current.mem.svg
+          server-diff system/diff.cpu.svg
+          clickhouse-cpu system/clickhouse.cpu.svg
+          browser-logs frontend/profile.logs.svg
+          LIST
+          ls -la "pictures/$folder"
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          for attempt in 1 2 3; do
+            rm -rf branch
+            if ! git clone -q --depth 1 --branch bench-results "$remote" branch 2>/dev/null; then
+              git init -q -b bench-results branch
+              echo "Pictures for the performance reports. Written by the community-bench workflow." > branch/README.md
+            fi
+            # Keep only the latest run of a pull request.
+            rm -rf "branch/${folder%/*}"
+            cp -r pictures/. branch/
+            git -C branch add -A
+            git -C branch commit -q -m "Pictures of run $GITHUB_RUN_ID"
+            if git -C branch push -q "$remote" bench-results; then
+              echo "url=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/bench-results/$folder" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::warning::could not publish the pictures"
+      - name: write report
+        env:
+          BASELINE: ${{ needs.commits.outputs.baseline }}
+          CURRENT: ${{ needs.commits.outputs.current }}
+          IMAGES: ${{ steps.pictures.outputs.url }}
+        run: |
+          python3 scripts/bench/report.py "$RUNNER_TEMP/results" --baseline "$BASELINE" --current "$CURRENT" \
+            --images "$IMAGES" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --output "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      # One comment per pull request, updated by every run.
+      - name: comment
+        if: env.PULL_REQUEST != '' && env.CAN_WRITE == 'true'
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- community-bench -->"))) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/report.md" --jq .html_url
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" -F body=@"$RUNNER_TEMP/report.md" --jq .html_url
+          fi
+      - name: check for errors
+        env:
+          BASELINE: ${{ needs.commits.outputs.baseline }}
+          CURRENT: ${{ needs.commits.outputs.current }}
+        run: python3 scripts/bench/report.py "$RUNNER_TEMP/results" --baseline "$BASELINE" --current "$CURRENT" --output /dev/null --check
