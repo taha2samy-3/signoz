@@ -4,12 +4,16 @@ import { storyMocks } from '@/storybook/controls/defineStoryMocks';
 
 import {
 	fillDifferentPasswords,
+	refuseNewRecoveryCodes,
 	revealCurrentPassword,
 	reuseCurrentPassword,
 	saveName,
 	savePassword,
+	setUpTwoFactor,
 	showResetPassword,
+	showTurnOffTwoFactor,
 	showUpdateName,
+	turnOnTwoFactor,
 } from './__story_mockdata__/account.play';
 import { accountMocks, type AccountArgs } from './Account.stories.mocks';
 
@@ -18,7 +22,7 @@ import SettingsPage from '../../Settings';
 const pageStory = storyMocks(accountMocks, { layout: 'app' });
 
 /**
- * The signed in user's own settings: name, password and timezone.
+ * The signed in user's own settings: name, password, two-factor codes and timezone.
  *
  * Route: `/settings/my-settings`.
  */
@@ -99,4 +103,31 @@ export const NameUpdatedToast: Story = {
  */
 export const PasswordUpdatedToast: Story = {
 	play: savePassword,
+};
+
+/** Two-factor codes are on: the recovery codes left, new ones, and turning it off. */
+export const TwoFactorOn: Story = {
+	args: { twoFactor: true },
+};
+
+/** The password was right: the QR code and the key for the authenticator app. */
+export const TwoFactorSetup: Story = {
+	play: setUpTwoFactor,
+};
+
+/** The code was right: the recovery codes, which are shown this one time. */
+export const TwoFactorRecoveryCodes: Story = {
+	play: turnOnTwoFactor,
+};
+
+/** Turning it off takes the password and a code. */
+export const TwoFactorTurnOff: Story = {
+	args: { twoFactor: true },
+	play: showTurnOffTwoFactor,
+};
+
+/** New recovery codes refused: the reason shows in the dialog. */
+export const TwoFactorRefused: Story = {
+	args: { twoFactor: true, twoFactorUpdate: 'error' },
+	play: refuseNewRecoveryCodes,
 };

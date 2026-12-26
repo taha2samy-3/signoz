@@ -1,7 +1,13 @@
 import ROUTES from 'constants/routes';
 import { navigate } from 'lib/router/navigation';
 import { rest, server } from 'mocks-server/server';
-import { render, screen, userEvent, waitFor } from 'tests/test-utils';
+import {
+	NO_DELAY_USER_EVENT,
+	render,
+	screen,
+	userEvent,
+	waitFor,
+} from 'tests/test-utils';
 import { ErrorV2 } from 'types/api';
 import { Info } from 'types/api/v1/version/get';
 import { SessionsContext } from 'types/api/v2/sessions/context/get';
@@ -1193,6 +1199,100 @@ describe('Login Component', () => {
 			await waitFor(() => {
 				expect(window.location.href).toBe(CALLBACK_AUTHN_URL);
 			});
+		});
+	});
+
+	describe('Two-factor code', () => {
+		const requests: unknown[] = [];
+
+		const errorBody = (
+			code: string,
+			message: string,
+		): Record<string, unknown> => ({
+			status: 'error',
+			error: { code, message, url: '', errors: [] },
+		});
+
+		async function submitPassword(): Promise<ReturnType<typeof userEvent.setup>> {
+			const user = userEvent.setup(NO_DELAY_USER_EVENT);
+			render(<Login />);
+			const email = await screen.findByTestId('email');
+			await waitFor(() => expect(email).toBeEnabled());
+			await user.type(email, `${PASSWORD_AUTHN_EMAIL}{Enter}`);
+			await user.type(await screen.findByTestId('password'), 'secret{Enter}');
+			return user;
+		}
+
+		beforeEach(() => {
+			requests.length = 0;
+			localStorage.clear();
+			server.use(
+				rest.get(SESSIONS_CONTEXT_ENDPOINT, (_, res, ctx) =>
+					res(ctx.json({ data: mockSingleOrgPasswordAuth })),
+				),
+				rest.post('*/api/v2/sessions/email_password', async (req, res, ctx) => {
+					const body = await req.json();
+					requests.push(body);
+					if (!body.code) {
+						return res(
+							ctx.status(401),
+							ctx.json(errorBody('totp_required', 'a two-factor code is required')),
+						);
+					}
+					if (body.code !== '123456') {
+						return res(
+							ctx.status(401),
+							ctx.json(errorBody('totp_invalid_code', 'the two-factor code is wrong')),
+						);
+					}
+					return res(
+						ctx.json({ status: 'success', data: mockEmailPasswordResponse }),
+					);
+				}),
+			);
+		});
+
+		it('asks for the code without showing an error', async () => {
+			await submitPassword();
+
+			await expect(screen.findByTestId('totp-code')).resolves.toHaveFocus();
+			expect(screen.queryByTestId('auth-error')).not.toBeInTheDocument();
+			expect(requests).toStrictEqual([
+				{ email: PASSWORD_AUTHN_EMAIL, password: 'secret', orgId: 'org-1' },
+			]);
+		});
+
+		it('signs in with the code', async () => {
+			const user = await submitPassword();
+			await user.type(await screen.findByTestId('totp-code'), '123456{Enter}');
+
+			await waitFor(() =>
+				expect(localStorage.getItem('AUTH_TOKEN')).toBe('mock-access-token'),
+			);
+			expect(requests[1]).toStrictEqual({
+				email: PASSWORD_AUTHN_EMAIL,
+				password: 'secret',
+				orgId: 'org-1',
+				code: '123456',
+			});
+		});
+
+		it('shows the error of a wrong code and keeps the field', async () => {
+			const user = await submitPassword();
+			await user.type(await screen.findByTestId('totp-code'), '000000{Enter}');
+
+			await expect(screen.findByTestId('auth-error')).resolves.toHaveTextContent(
+				'the two-factor code is wrong',
+			);
+			expect(screen.getByTestId('totp-code')).toBeInTheDocument();
+		});
+
+		it('drops the code step when the email changes', async () => {
+			const user = await submitPassword();
+			await screen.findByTestId('totp-code');
+			await user.type(screen.getByTestId('email'), 'x');
+
+			expect(screen.queryByTestId('totp-code')).not.toBeInTheDocument();
 		});
 	});
 });

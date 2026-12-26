@@ -40,6 +40,7 @@ jest.mock('api/generated/services/users', () => ({
 	useCreateUserRole: jest.fn(),
 	useGetResetPasswordToken: jest.fn(),
 	useCreateResetPasswordToken: jest.fn(),
+	useDeleteUserFactorTOTP: jest.fn(() => ({ mutateAsync: jest.fn() })),
 	getGetUserQueryKey: ({ id }: { id: string }): string[] => [
 		`/api/v2/users/${id}`,
 	],
@@ -241,6 +242,26 @@ describe('EditMemberDrawer', () => {
 	afterEach(() => {
 		server.resetHandlers();
 	});
+
+	it('offers to remove two-factor codes of an active member', async () => {
+		renderDrawer();
+
+		await expect(
+			screen.findByTestId('member-remove-two-factor-btn'),
+		).resolves.toBeInTheDocument();
+	});
+
+	it.each([MemberStatus.Invited, MemberStatus.Deleted])(
+		'does not offer to remove two-factor codes of an %s member',
+		async (status) => {
+			renderDrawer({ member: { ...activeMember, status } });
+
+			await screen.findByText(status.toUpperCase());
+			expect(
+				screen.queryByTestId('member-remove-two-factor-btn'),
+			).not.toBeInTheDocument();
+		},
+	);
 
 	it('renders active member details and disables Save when form is not dirty', async () => {
 		renderDrawer();
