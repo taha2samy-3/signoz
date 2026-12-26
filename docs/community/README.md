@@ -2,6 +2,7 @@
 
 This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is not affiliated with or supported by SigNoz Inc. It adds features to the MIT-licensed Community Edition, starting with generic OpenID Connect login.
 
+- [Login with OpenID Connect](oidc.md): setup for Keycloak, Authentik and Microsoft Entra ID
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
 
@@ -27,11 +28,12 @@ Upstream licenses everything under `ee/` and `cmd/enterprise/` under the [SigNoz
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `community-ci` | every push and pull request | License guard, Go build, vet and tests, generated files, frontend types, lint, format and tests, Docker image build |
+| `community-integration` | every pull request | Python integration tests of login and a few other suites, against a server built from `cmd/community` |
 | `community-bench` | every push and pull request that changes code | Compares performance with a baseline, and reports it as a comment with flame graphs |
 
 The upstream workflows were removed: they need the private `signoz/primus` repository, or SigNoz credentials for Docker Hub, GoReleaser Pro and Sentry.
 
-The Python integration tests in `tests/integration` do not run in CI yet. They build their image from `cmd/enterprise`, which this branch does not have. Phase 1 of the roadmap fixes this.
+The Python integration tests in `tests/integration` build their image from `cmd/community/Dockerfile.integration`. CI runs a part of them with SQLite; the suites are listed in the matrix of `community-integration.yaml`. SAML tests are skipped, and the workflow leaves out tests that activate a license or create custom roles, because this fork has none of these. Before adding a suite to the matrix, check that it does not call `add_license`.
 
 ## Updating to a new upstream release
 

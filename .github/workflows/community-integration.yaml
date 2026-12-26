@@ -1,0 +1,77 @@
+# Runs the Python integration tests against a server built from cmd/community.
+# Needs no secrets. See docs/contributing/tests/integration.md.
+name: community-integration
+
+on:
+  pull_request:
+    branches:
+      - community-plus
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Pinned because the login tests need a browser, and ubuntu-latest (26.04) is
+    # not supported by all browser tooling yet.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Tests that activate a license or create custom roles need features that
+        # this fork does not have, so they are left out here and not changed.
+        include:
+          # Builds the image with the frontend and starts it.
+          - suite: with-web
+            args: --with-web integration/bootstrap/setup.py::test_setup
+          - suite: callbackauthn
+            args: >-
+              integration/tests/callbackauthn/
+              --deselect integration/tests/callbackauthn/05_authz.py::test_apply_license
+              --deselect integration/tests/callbackauthn/05_authz.py::test_setup_actor
+              --deselect integration/tests/callbackauthn/05_authz.py::test_actor_without_grants_forbidden
+              --deselect integration/tests/callbackauthn/05_authz.py::test_create_requires_attach_on_mapped_roles
+              --deselect integration/tests/callbackauthn/05_authz.py::test_update_requires_detach_on_stored_roles
+              --deselect integration/tests/callbackauthn/05_authz.py::test_update_checks_only_added_and_removed_roles
+              --deselect integration/tests/callbackauthn/05_authz.py::test_update_role_attribute_checks_wildcard_role
+              --deselect integration/tests/callbackauthn/05_authz.py::test_instance_verbs_scoped_to_granted_domain
+          - suite: passwordauthn
+            args: >-
+              integration/tests/passwordauthn/
+              --ignore integration/tests/passwordauthn/02_license.py
+              --ignore integration/tests/passwordauthn/07_user_fga.py
+          - suite: basepath
+            args: integration/tests/basepath/
+          - suite: rootuser
+            args: integration/tests/rootuser/
+          - suite: preference
+            args: integration/tests/preference/
+    name: ${{ matrix.suite }}
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+      # The login tests drive a real browser.
+      - name: chrome and chromedriver are installed
+        run: |
+          google-chrome --version
+          chromedriver --version
+      - run: uv sync --frozen
+      # Versions of ClickHouse and the collector are the defaults in tests/conftest.py.
+      - name: test
+        env:
+          ARGS: ${{ matrix.args }}
+        run: |
+          # shellcheck disable=SC2086
+          uv run --frozen pytest --basetemp="$RUNNER_TEMP/pytest" -vv --sqlstore-provider sqlite $ARGS
