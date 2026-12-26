@@ -19,7 +19,7 @@ type VersionState = (typeof VERSION_STATES)[number];
 const CURRENT = 'v0.104.2';
 
 const LATEST_RELEASE_URL =
-	'https://api.github.com/repos/signoz/signoz/releases/latest';
+	'https://api.github.com/repos/taha2samy-3/signoz/releases/latest';
 
 /**
  * The page reads both versions off redux, which the app layout fills from these
