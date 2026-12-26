@@ -1,3 +1,4 @@
+import socket
 import time
 
 import docker
@@ -9,6 +10,12 @@ from fixtures import reuse, types
 from fixtures.logger import setup_logger
 
 logger = setup_logger(__name__)
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("", 0))
+        return sock.getsockname()[1]
 
 
 @pytest.fixture(name="network", scope="package")

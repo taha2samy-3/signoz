@@ -87,7 +87,7 @@ export const ProviderSelectorOpen: Story = {
 	play: openProviderSelector,
 };
 
-/** Interaction: the community build offers Google and OIDC, but not SAML. */
+/** Interaction: the community build offers every provider without a licence. */
 export const ProviderSelectorCommunity: Story = {
 	args: { license: 'community' },
 	play: openProviderSelector,

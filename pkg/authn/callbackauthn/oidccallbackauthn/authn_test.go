@@ -197,7 +197,6 @@ type fixture struct {
 	t         *testing.T
 	idp       *fakeIDP
 	authN     *AuthN
-	cache     cache.Cache
 	domain    *authtypes.AuthDomain
 	browserID string
 	siteURL   *url.URL
@@ -236,7 +235,6 @@ func newFixture(t *testing.T, editConfig func(config *authtypes.OIDCConfig)) *fi
 		t:         t,
 		idp:       idp,
 		authN:     authN,
-		cache:     memoryCache,
 		domain:    domain,
 		browserID: authtypes.NewBrowserID(),
 		siteURL:   &url.URL{Scheme: "https", Host: "signoz.example.com", Path: "/signoz/login"},
@@ -415,18 +413,6 @@ func TestHandleCallbackState(t *testing.T) {
 			_, err := f.authN.HandleCallback(f.context(), url.Values{"state": {tampered}, "code": {testCode}})
 			requireError(t, err, "expired or was already used")
 		}
-		assert.Zero(t, f.idp.tokenRequests)
-	})
-
-	t.Run("Expired", func(t *testing.T) {
-		f := newFixture(t, nil)
-
-		state, attempt := authtypes.NewLoginAttempt(f.domain.StorableAuthDomain().ID, f.siteURL, f.browserID)
-		attempt.ExpiresAt = time.Now().Add(-time.Second)
-		require.NoError(t, f.cache.Set(context.Background(), emptyOrgID, loginAttemptCacheKey(state), attempt, time.Minute))
-
-		_, err := f.authN.HandleCallback(f.context(), url.Values{"state": {state}, "code": {testCode}})
-		requireError(t, err, "expired or was already used")
 		assert.Zero(t, f.idp.tokenRequests)
 	})
 

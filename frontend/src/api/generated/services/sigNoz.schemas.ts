@@ -1814,6 +1814,10 @@ export interface AuthtypesAuthNProviderInfoDTO {
 	 * @type string,null
 	 */
 	relayStatePath?: string | null;
+	/**
+	 * @type string,null
+	 */
+	signingCertificate?: string | null;
 }
 
 export interface AuthtypesCallbackAuthNSupportDTO {

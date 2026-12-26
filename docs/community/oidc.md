@@ -1,6 +1,6 @@
 # Login with OpenID Connect
 
-Users can log in to the community server through any identity provider that supports OpenID Connect, such as Keycloak, Authentik or Microsoft Entra ID. No license is needed. SAML is not available in this fork.
+Users can log in to the community server through any identity provider that supports OpenID Connect, such as Keycloak, Authentik or Microsoft Entra ID. No license is needed. For providers without OpenID Connect, see [Login with SAML 2.0](saml.md).
 
 Login is configured per email domain. A user who enters `jane@example.com` on the login page is sent to the provider that is configured for `example.com`. The provider can only log in users whose email has exactly that domain: `jane@sub.example.com` needs its own entry.
 
@@ -128,4 +128,4 @@ After a failed login the browser is back on the login page with the message. The
 
 ## Security
 
-The login uses the authorization code flow with PKCE (S256), a nonce, and a random `state` that is stored on the server, works once, and is tied to the browser with a cookie. The ID token must have a valid signature, issuer, audience and expiry. The design is described in [`oidccallbackauthn`](../../pkg/authn/callbackauthn/oidccallbackauthn/authn.go).
+The login uses the authorization code flow with PKCE (S256), a nonce, and a random `state` that is stored on the server, works once, and is tied to the browser with a cookie. The ID token must have a valid signature, issuer, audience and expiry. The design is described in [`callbackauthn`](../../pkg/authn/callbackauthn/login_attempts.go) and [`oidccallbackauthn`](../../pkg/authn/callbackauthn/oidccallbackauthn/authn.go).

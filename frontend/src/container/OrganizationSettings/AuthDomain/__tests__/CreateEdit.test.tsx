@@ -30,7 +30,7 @@ describe('CreateEdit Modal', () => {
 			expect(screen.getByText(/oidc authentication/i)).toBeInTheDocument();
 		});
 
-		it('offers OIDC but not SAML when the sso feature is off', () => {
+		it('offers every provider when the sso feature is off', () => {
 			render(<CreateEdit isCreate onClose={mockOnClose} />, undefined, {
 				appContextOverrides: { featureFlags: [] },
 			});
@@ -42,9 +42,8 @@ describe('CreateEdit Modal', () => {
 				screen.getByTestId('authn-provider-configure-oidc'),
 			).toBeInTheDocument();
 			expect(
-				screen.queryByTestId('authn-provider-configure-saml'),
-			).not.toBeInTheDocument();
-			expect(screen.queryByText(/saml authentication/i)).not.toBeInTheDocument();
+				screen.getByTestId('authn-provider-configure-saml'),
+			).toBeInTheDocument();
 		});
 
 		it('returns to provider selection when back button is clicked', async () => {
@@ -175,6 +174,49 @@ describe('CreateEdit Modal', () => {
 	});
 
 	describe('SAML Provider', () => {
+		it('shows the service provider values to copy when creating a domain', async () => {
+			const user = userEvent.setup();
+
+			render(<CreateEdit isCreate onClose={mockOnClose} />, undefined, {
+				appContextOverrides: { featureFlags: [] },
+			});
+
+			await user.click(screen.getByTestId('authn-provider-configure-saml'));
+
+			await expect(
+				screen.findByTestId('saml-sp-entity-id'),
+			).resolves.toHaveTextContent(window.location.host);
+			expect(screen.getByTestId('saml-sp-acs-url')).toHaveTextContent(
+				`${window.location.origin}/api/v1/complete/saml`,
+			);
+			expect(
+				screen.getByTestId('saml-sp-signing-certificate-hint'),
+			).toBeInTheDocument();
+			expect(
+				screen.queryByTestId('saml-sp-signing-certificate'),
+			).not.toBeInTheDocument();
+		});
+
+		it('shows the signing certificate of a saved domain', () => {
+			render(
+				<CreateEdit
+					isCreate={false}
+					record={{
+						...mockSamlAuthDomain,
+						authNProviderInfo: { signingCertificate: 'SIGNING_CERTIFICATE' },
+					}}
+					onClose={mockOnClose}
+				/>,
+			);
+
+			expect(screen.getByTestId('saml-sp-signing-certificate')).toHaveTextContent(
+				'SIGNING_CERTIFICATE',
+			);
+			expect(
+				screen.queryByTestId('saml-sp-signing-certificate-hint'),
+			).not.toBeInTheDocument();
+		});
+
 		it('shows SAML-specific fields when editing SAML domain', () => {
 			render(
 				<CreateEdit

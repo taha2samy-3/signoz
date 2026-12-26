@@ -37,7 +37,7 @@ type LoginAttempt struct {
 	// BrowserID is the value of the cookie of the browser that started the login.
 	BrowserID string `json:"browserId"`
 
-	// Nonce must come back in the ID token.
+	// Nonce must come back from the provider: in the ID token, or in the InResponseTo of a SAML response.
 	Nonce string `json:"nonce"`
 
 	// CodeVerifier is the PKCE secret (RFC 7636). The provider only sees its hash
