@@ -17,6 +17,19 @@ How the list was made (December 2026):
 | [Benchmarks and flame graphs](benchmarks.md) for the server under load, ClickHouse, the frontend and Go functions, reported on every pull request | M | Done |
 | Publish a Docker image to GitHub Container Registry, under a name other than SigNoz | S | Planned |
 
+### Server performance
+
+Found with the benchmarks. Measured on every pull request.
+
+| Item | Size | Status |
+|---|---|---|
+| Compress responses with reused buffers | S | Done |
+| Write chart data to JSON directly | S | Done |
+| Read span attributes without a JSON round trip | S | Done |
+| Keep the history of attribute columns for 10 seconds | S | Done |
+| Keep permission checks in memory. About 15% of server CPU under load, but a removed permission must take effect at once | M | Planned |
+| Read fewer rows for the newest logs. Smaller time windows would slow down searches with few matches | M | Not started; measure first |
+
 ## Phase 1: Login
 
 ### 1.1 Generic OpenID Connect (first feature): done

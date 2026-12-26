@@ -30,6 +30,8 @@ If a change is meant to return other data, the check fails too. Say so in the pu
 
 **Slower results never fail the check**, because GitHub runners are shared machines. A request is marked 🔴 or 🟢 only if every round of one version was slower than every round of the other one, the median changed by at least 10%, and by at least 2 ms.
 
+The load test starts after ClickHouse has merged the stored data. Merges during the test would make the version that runs later look faster.
+
 ## Flame graphs
 
 The comment shows pictures. The interactive SVG files are in the artifacts of the run: open one in a browser, click a frame to zoom, and use Search to highlight a function.
