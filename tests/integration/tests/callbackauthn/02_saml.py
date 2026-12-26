@@ -148,7 +148,7 @@ def test_saml_authn_started_in_another_browser(
     create_user_idp(email, "password", True)
 
     response = requests.get(
-        f"{saml_site(signoz)}/api/v2/sessions/context",
+        signoz.self.host_configs["8080"].get("/api/v2/sessions/context"),
         params={"email": email, "ref": saml_site(signoz)},
         timeout=5,
     )

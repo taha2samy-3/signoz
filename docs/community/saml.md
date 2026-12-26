@@ -64,6 +64,8 @@ Set these under **Role Mapping**. The first rule that matches is used:
 
 ## Keycloak
 
+SigNoz needs a host name. With an IP address and a port, such as `192.168.1.5:8080`, Keycloak cannot read the entity ID and stops with *Failed to process response*.
+
 1. In your realm, open **Clients → Create client**. The type is *SAML* and the client ID is the entity ID of SigNoz.
 2. Set **Valid redirect URIs** to the ACS URL. Do not use a wildcard.
 3. Set **Name ID format** to `email` and turn **Force POST binding** on.
