@@ -58,6 +58,8 @@ Set these under **Role Mapping**. The first rule that matches is used:
 | Issuer URL | `https://keycloak.example.com/realms/<realm>` |
 | Issuer Alias | Empty |
 
+If SigNoz reaches Keycloak under a different address than the browser, for example inside a cluster, set the internal address as the issuer URL and the public one as the issuer alias. Keycloak then needs a fixed public [hostname](https://www.keycloak.org/server/hostname) as a full URL, and `hostname-backchannel-dynamic=true`. Otherwise it rejects the access token at the userinfo endpoint.
+
 Users need **Email verified** in Keycloak, otherwise SigNoz rejects them.
 
 To send groups, open the client, then **Client scopes → `<client>-dedicated` → Add mapper → By configuration → Group Membership**. Set **Token Claim Name** to `groups`. **Full group path** is on by default and sends `/admins` instead of `admins`: turn it off or use the path in the group mapping. The mapper is described in the [Keycloak reference](https://www.keycloak.org/admin-api/protocol-mappers).
@@ -121,7 +123,7 @@ After a failed login the browser is back on the login page with the message. The
 | *no "email" claim* | The provider does not send the email. Check its scopes, the claim mapping, or turn on **Get User Info**. |
 | *email is not verified* | The provider did not send `email_verified: true`. With a custom email claim, the claim must also have the same value as the standard `email` claim. |
 | *the email does not belong to the domain* | The account at the provider has an email of a different domain than the entry. |
-| *failed to get userinfo* | The userinfo endpoint cannot be reached from the server, or it rejects the access token. |
+| *failed to get userinfo* | The userinfo endpoint cannot be reached from the server, or it rejects the access token. For Keycloak, see the note about [different addresses](#keycloak). |
 | The user has the wrong role | See [Roles](#roles). Roles are set at the first login and do not follow later changes at the provider. |
 
 ## Security
