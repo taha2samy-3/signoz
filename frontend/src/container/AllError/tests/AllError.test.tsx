@@ -192,6 +192,51 @@ describe('Exceptions - All Errors', () => {
 				const qp = new URLSearchParams(window.location.search);
 				expect(qp.get('offset')).toBe('200');
 			});
+			expect(new URLSearchParams(window.location.search).has('compositeQuery')).toBe(
+				false,
+			);
+		});
+
+		it('resets offset to 0 when searching a filter and avoids undefined query values', async () => {
+			const user = userEvent.setup();
+			render(
+				<Exceptions initUrl="/exceptions?pageSize=100&offset=100&order=ascending&orderParam=serviceName" />,
+			);
+			await screen.findByText(/redis timeout/i);
+
+			const filterTriggers = screen.getAllByRole('button', { name: /search/i });
+			await user.click(filterTriggers[0]);
+
+			const input = await screen.findByPlaceholderText('Search By Exception');
+			await user.type(input, 'TimeoutError{Enter}');
+
+			await waitFor(() => {
+				const qp = new URLSearchParams(window.location.search);
+				expect(qp.get('offset')).toBe('0');
+				expect(qp.get('exceptionType')).toBe('TimeoutError');
+				expect(qp.has('compositeQuery')).toBe(false);
+			});
+		});
+
+		it('does not write literal undefined when submitting an empty filter', async () => {
+			const user = userEvent.setup();
+			render(
+				<Exceptions initUrl="/exceptions?pageSize=100&offset=100&order=ascending&orderParam=serviceName" />,
+			);
+			await screen.findByText(/redis timeout/i);
+
+			const filterTriggers = screen.getAllByRole('button', { name: /search/i });
+			await user.click(filterTriggers[0]);
+
+			const searchButton = await screen.findByRole('button', { name: 'Search' });
+			await user.click(searchButton);
+
+			await waitFor(() => {
+				const qp = new URLSearchParams(window.location.search);
+				expect(qp.get('offset')).toBe('0');
+				expect(qp.get('exceptionType')).not.toBe('undefined');
+				expect(qp.has('compositeQuery')).toBe(false);
+			});
 		});
 	});
 });

@@ -10,7 +10,9 @@
 
 // Stays in reach while a long text scrolls by, above the footer of the drawer.
 .toggle {
-	display: block;
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	position: sticky;
 	bottom: 44px;
 	width: fit-content;

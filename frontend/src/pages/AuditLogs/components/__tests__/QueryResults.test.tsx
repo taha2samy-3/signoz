@@ -87,7 +87,7 @@ describe('QueryResults', () => {
 			renderResults({ logs: [] });
 
 			expect(screen.getByTestId('audit-logs-empty')).toHaveTextContent(
-				'No audit logs found for this query.',
+				'No audit logs found for this query. Try widening the time range or clearing filters.',
 			);
 		});
 

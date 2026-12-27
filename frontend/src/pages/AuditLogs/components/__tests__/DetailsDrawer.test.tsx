@@ -111,6 +111,40 @@ describe('DetailsDrawer', () => {
 		);
 	});
 
+	it('links role resource IDs and keeps unknown resource kinds as plain text', async () => {
+		renderDrawer(
+			buildAuditLog({
+				resource: {
+					...first.resource,
+					'signoz.resource.kind': 'role',
+					'signoz.resource.id': 'role-123',
+				},
+			}),
+		);
+
+		const roleLink = await screen.findByRole('link', { name: 'role-123' });
+		expect(roleLink).toHaveAttribute('href', '/settings/roles/role-123');
+	});
+
+	it('does not render a link for unsupported resource kinds', async () => {
+		renderDrawer(
+			buildAuditLog({
+				resource: {
+					...first.resource,
+					'signoz.resource.kind': 'alert-rule',
+					'signoz.resource.id': 'alert-9',
+				},
+			}),
+		);
+
+		await expect(
+			screen.findByTestId('audit-log-detail-resource-id'),
+		).resolves.toHaveTextContent('alert-9');
+		expect(
+			screen.queryByRole('link', { name: 'alert-9' }),
+		).not.toBeInTheDocument();
+	});
+
 	it('shows the failure outcome', async () => {
 		renderDrawer(
 			buildAuditLog({
