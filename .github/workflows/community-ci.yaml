@@ -102,6 +102,33 @@ jobs:
           echo "running $(wc -l < shard.txt) of $(wc -l < packages.txt) packages"
           xargs go test -race < shard.txt
 
+  go-test-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: signoz
+          POSTGRES_PASSWORD: signoz_test_password
+          POSTGRES_DB: signoz_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U signoz -d signoz_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: test postgres sqlstore and sqlschema
+        env:
+          TEST_POSTGRES_DSN: postgres://signoz:signoz_test_password@127.0.0.1:5432/signoz_test?sslmode=disable
+        run: go test -race -v ./pkg/sqlstore/postgressqlstore ./pkg/sqlschema/postgressqlschema
+
   go-generated:
     runs-on: ubuntu-latest
     timeout-minutes: 30
