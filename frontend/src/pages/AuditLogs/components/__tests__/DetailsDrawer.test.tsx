@@ -83,6 +83,68 @@ describe('DetailsDrawer', () => {
 		);
 	});
 
+	it('links dashboard resource IDs and shows HTTP request context', async () => {
+		renderDrawer(
+			buildAuditLog({
+				attributes: {
+					...first.attributes,
+					'http.request.method': 'DELETE',
+					'http.route': '/api/v2/dashboards/{id}',
+					'http.response.status_code': 204,
+					'client.address': '10.0.0.5',
+				},
+			}),
+		);
+
+		const resourceLink = await screen.findByRole('link', {
+			name: 'dash-001-abcdef-123456',
+		});
+		expect(resourceLink).toHaveAttribute(
+			'href',
+			'/dashboard/dash-001-abcdef-123456',
+		);
+		expect(
+			screen.getByTestId('audit-log-detail-http-request'),
+		).toHaveTextContent('DELETE /api/v2/dashboards/{id} (204)');
+		expect(screen.getByTestId('audit-log-detail-client-ip')).toHaveTextContent(
+			'10.0.0.5',
+		);
+	});
+
+	it('links role resource IDs and keeps unknown resource kinds as plain text', async () => {
+		renderDrawer(
+			buildAuditLog({
+				resource: {
+					...first.resource,
+					'signoz.resource.kind': 'role',
+					'signoz.resource.id': 'role-123',
+				},
+			}),
+		);
+
+		const roleLink = await screen.findByRole('link', { name: 'role-123' });
+		expect(roleLink).toHaveAttribute('href', '/settings/roles/role-123');
+	});
+
+	it('does not render a link for unsupported resource kinds', async () => {
+		renderDrawer(
+			buildAuditLog({
+				resource: {
+					...first.resource,
+					'signoz.resource.kind': 'alert-rule',
+					'signoz.resource.id': 'alert-9',
+				},
+			}),
+		);
+
+		await expect(
+			screen.findByTestId('audit-log-detail-resource-id'),
+		).resolves.toHaveTextContent('alert-9');
+		expect(
+			screen.queryByRole('link', { name: 'alert-9' }),
+		).not.toBeInTheDocument();
+	});
+
 	it('shows the failure outcome', async () => {
 		renderDrawer(
 			buildAuditLog({

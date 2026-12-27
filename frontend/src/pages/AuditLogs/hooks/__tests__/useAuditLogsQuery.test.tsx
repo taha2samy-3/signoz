@@ -161,6 +161,43 @@ describe('useAuditLogsQuery', () => {
 		expect(result.current.logs[PAGE_SIZE].id).toBe('log-100');
 	});
 
+	it('continues from nextCursor when the previous page provides one', async () => {
+		jest.mocked(GetMetricQueryRange).mockImplementation(async ({ query }) => {
+			requests.push(query);
+			const { cursor } = query.builder.queryData[0];
+			if (!cursor) {
+				const firstPage = buildResponse(PAGE_SIZE, 0);
+				firstPage.payload.data.newResult.data.result[0].nextCursor = 'after-page-1';
+				return firstPage;
+			}
+			return buildResponse(25, 100);
+		});
+
+		const { result } = renderQuery();
+		await waitFor(() => expect(result.current.logs).toHaveLength(PAGE_SIZE));
+
+		act(() => result.current.onEndReached());
+
+		await waitFor(() => expect(result.current.logs).toHaveLength(125));
+		expect(lastRequest().builder.queryData[0].cursor).toBe('after-page-1');
+		expect(offsetOf(lastRequest())).toBe(0);
+	});
+
+	it('stops paging on a short page even when nextCursor is present', async () => {
+		jest.mocked(GetMetricQueryRange).mockImplementation(async ({ query }) => {
+			requests.push(query);
+			const shortPage = buildResponse(10, 0);
+			shortPage.payload.data.newResult.data.result[0].nextCursor = 'ignored';
+			return shortPage;
+		});
+
+		const { result } = renderQuery();
+		await waitFor(() => expect(result.current.logs).toHaveLength(10));
+
+		act(() => result.current.onEndReached());
+		expect(requests).toHaveLength(1);
+	});
+
 	it('does not request another page while the previous one is loading', async () => {
 		const { result } = renderQuery();
 		await waitFor(() => expect(result.current.logs).toHaveLength(PAGE_SIZE));

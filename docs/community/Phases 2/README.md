@@ -11,9 +11,10 @@ Working folder for Phase 2 continuation (interface improvements, UI/UX polish, t
 
 | Stream | Branch / PR | Status | Notes |
 |---|---|---|---|
-| **PR 1: Test & benchmark expansion + PR comment reporting** | `feat/phase2-bench-and-tests` | In progress | All heavy tests and benchmarks run on GitHub Actions CI only (no local benchmarks). Adds Go micro-benchmarks, loadtest/frontend scenarios, PostgreSQL CI job, additional unlicensed integration suites, and `<!-- community-integration -->` PR comment reporting |
-| UI/UX Quick Wins (`NavItem` real links, self-hosted fonts, `contentEditable` hotkey guard, long-log Copy button) | Planned | Not started | Wait for PR 1 CI baseline first |
-| Logs table resize/persistence, Audit Logs cursor pagination, filter retention, auto-refresh drawer fix | Planned | Not started | See [ROADMAP.md](../ROADMAP.md) |
+| **PR 1: Test & benchmark expansion + PR comment reporting** | `feat/phase2-bench-and-tests` / [#11](https://github.com/taha2samy-3/signoz/pull/11) | Merged (`bf4a1f4ba`) | Blocked on GitHub Actions (`HTTP 422: Actions has been disabled for this repository`) |
+| **PR 2: UI/UX Quick Wins** (`NavItem` real links, self-hosted fonts, `contentEditable` hotkey guard, long-log Copy button) | `feat/phase2-ui-quick-wins` / [#12](https://github.com/taha2samy-3/signoz/pull/12) | Open | Waiting for GitHub Actions to be re-enabled |
+| **PR 3: CI before/after screenshots, Audit Logs cursor & UI polish, Exceptions filter fixes** | `feat/phase2-screenshots-audit-exceptions` | In progress | `scripts/bench` unit tests pass locally; full frontend/bench suite runs on CI once re-enabled |
+| Logs table resize/persistence (`#5088`) | — | Done upstream | `LogsExplorerList` already passes `columnStorageKey={LOCALSTORAGE.LOGS_LIST_COLUMNS}` to `TanStackTable` |
 | Default UTC timezone, auto step `< 60s` + PromQL limit, fullscreen Trace/ClickHouse editor, side legend | Planned | Not started | See [ROADMAP.md](../ROADMAP.md) |
 | Long-range (6–12h+) browser memory/lag investigation | Planned | Not started | Measure via new `logs-6h` and `metrics-6h` pages in `scripts/bench/frontend` first |
 

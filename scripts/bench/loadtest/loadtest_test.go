@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"math/rand"
 	"net/http"
@@ -89,6 +90,34 @@ func TestScenarioNamesAreUnique(t *testing.T) {
 	for _, s := range scenarios(manifest{StartMs: 1, EndMs: 2}) {
 		assert.False(t, seen[s.name], s.name)
 		seen[s.name] = true
+	}
+}
+
+func TestPhase2ScenariosAreValid(t *testing.T) {
+	all := scenarios(manifest{StartMs: 1000, EndMs: 2000, SmallTraceID: "small", LargeTraceID: "large"})
+	byName := make(map[string]scenario, len(all))
+	for _, s := range all {
+		assert.Contains(t, []string{http.MethodGet, http.MethodPost}, s.method, s.name)
+		assert.True(t, strings.HasPrefix(s.path, "/api/"), "%s: %s", s.name, s.path)
+		if s.body != nil {
+			_, err := json.Marshal(s.body)
+			require.NoError(t, err, s.name)
+		}
+		byName[s.name] = s
+	}
+	assert.Len(t, all, 33)
+	for _, required := range []string{
+		"traces: attribute filter",
+		"traces: count over time by service",
+		"services: top operations",
+		"services: dependency graph",
+		"fields: trace field names",
+		"fields: metric field names",
+		"fields: trace values of service.name",
+		"alerts: list rules",
+		"saved views: list",
+	} {
+		assert.Contains(t, byName, required)
 	}
 }
 

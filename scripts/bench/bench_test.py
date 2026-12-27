@@ -171,6 +171,38 @@ class FrontendReportTest(unittest.TestCase):
         self.assertEqual(result.problems, ["page `logs`, new error: new"])
         self.assertEqual(result.warnings, ["page `logs`: known (also in the baseline)"])
 
+    def test_before_after_screenshots_are_embedded(self):
+        page = {"lcpMs": 1000, "blockingMs": 200, "heapBytes": 1, "requests": 5, "errors": []}
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for version in ("baseline", "current"):
+                (root / f"{version}.size.json").write_text(json.dumps({"totals": {"js": 10, "css": 5}, "initial": 3, "chunks": {"a.js": 10}}))
+                for number in range(1, 4):
+                    (root / f"{version}.{number}.json").write_text(json.dumps({"logs": page}))
+            (root / "before.logs.png").write_bytes(b"png")
+            (root / "after.logs.png").write_bytes(b"png")
+            result = report.Report(images="https://example.com/img")
+            result.frontend(folder)
+            text = result.render("a" * 40, "b" * 40)
+        self.assertIn("Before / after screenshots", text)
+        self.assertIn("https://example.com/img/before.logs.png", text)
+        self.assertIn("https://example.com/img/after.logs.png", text)
+
+    def test_screenshots_require_both_sides_and_dom_nodes_column_is_optional(self):
+        page_with_nodes = {"lcpMs": 1000, "blockingMs": 200, "heapBytes": 1, "requests": 5, "domNodes": 1234, "errors": []}
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for version in ("baseline", "current"):
+                (root / f"{version}.size.json").write_text(json.dumps({"totals": {"js": 10, "css": 5}, "initial": 3, "chunks": {"a.js": 10}}))
+                for number in range(1, 4):
+                    (root / f"{version}.{number}.json").write_text(json.dumps({"logs": page_with_nodes}))
+            (root / "before.logs.png").write_bytes(b"png")
+            result = report.Report(images="https://example.com/img")
+            result.frontend(folder)
+            text = result.render("a" * 40, "b" * 40)
+        self.assertNotIn("Before / after screenshots", text)
+        self.assertIn("| 1234 |", text)
+
 
 class BundleSizeTest(unittest.TestCase):
     def test_measure(self):
@@ -217,6 +249,57 @@ class IntegrationReportTest(unittest.TestCase):
         text, code = integration_report.render_report([])
         self.assertEqual(code, 1)
         self.assertIn("No JUnit XML", text)
+
+    def test_multiple_testsuites_and_truncation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "junit-multi.xml").write_text(
+                "<testsuites>"
+                '<testsuite name="a" tests="1" failures="0" errors="0" skipped="0" time="1.5">'
+                '<testcase classname="c" name="t1"/>'
+                "</testsuite>"
+                '<testsuite name="b" tests="1" failures="0" errors="1" skipped="0" time="2.5">'
+                '<testcase classname="c" name="t2"><error message="' + ("x" * 300) + '"/></testcase>'
+                "</testsuite>"
+                "</testsuites>"
+            )
+            parsed = integration_report.parse_junit(str(root / "junit-multi.xml"))
+            text, code = integration_report.render_report([parsed])
+        self.assertEqual(code, 1)
+        self.assertEqual(parsed["passed"], 1)
+        self.assertEqual(parsed["errors"], 1)
+        self.assertEqual(parsed["duration"], 4.0)
+        self.assertIn("`multi` | ❌ | 1 | 0 | 1 | 0 | 4.0s", text)
+
+        huge = {
+            "suite": "huge",
+            "tests": 500,
+            "passed": 0,
+            "failures": 500,
+            "errors": 0,
+            "skipped": 0,
+            "duration": 1.0,
+            "failed_cases": [(f"pkg.test_{i}", "z" * 240) for i in range(500)],
+        }
+        big_text, big_code = integration_report.render_report([huge] * 20)
+        self.assertEqual(big_code, 1)
+        self.assertLess(len(big_text), integration_report.LIMIT)
+        self.assertIn("Too long for a comment", big_text)
+
+    def test_malformed_junit_xml_reports_error_in_main(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "junit-broken.xml").write_text("<testsuite><unclosed")
+            output = root / "out.md"
+            import sys
+            old_argv = sys.argv
+            try:
+                sys.argv = ["integration_report.py", str(root), "--output", str(output), "--check"]
+                code = integration_report.main()
+            finally:
+                sys.argv = old_argv
+            self.assertEqual(code, 1)
+            self.assertIn("parse_error", output.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -269,6 +269,10 @@ jobs:
           clickhouse-cpu system/clickhouse.cpu.svg
           browser-logs frontend/profile.logs.svg
           LIST
+          for img in results/frontend/before.*.png results/frontend/after.*.png; do
+            [ -s "$img" ] || continue
+            cp "$img" "pictures/$folder/$(basename "$img")"
+          done
           ls -la "pictures/$folder"
 
           git config --global user.name "github-actions[bot]"

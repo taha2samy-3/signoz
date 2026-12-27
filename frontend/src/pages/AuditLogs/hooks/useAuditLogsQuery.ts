@@ -74,13 +74,15 @@ export function useAuditLogsQuery(): UseAuditLogsQueryReturn {
 		isPreviousData,
 	} = useInfiniteQuery<MetricQueryRangeSuccessResponse, APIError>({
 		queryKey,
-		queryFn: ({ pageParam = 1, signal }) =>
-			GetMetricQueryRange(
+		queryFn: ({ pageParam = { page: 1 }, signal }) => {
+			const { page, cursor } = pageParam as { page: number; cursor?: string };
+			return GetMetricQueryRange(
 				{
 					query:
 						getQueryByPanelType(stagedQuery, PANEL_TYPES.LIST, {
-							page: pageParam as number,
+							page,
 							pageSize: PAGE_SIZE,
+							cursor,
 							filters: listQuery?.filters || initialFilters,
 							filter: listQuery?.filter || { expression: '' },
 							orderBy,
@@ -92,12 +94,18 @@ export function useAuditLogsQuery(): UseAuditLogsQueryReturn {
 				},
 				undefined,
 				signal,
-			),
-		getNextPageParam: (lastPage, allPages) =>
-			(lastPage.payload.data.newResult.data.result[0]?.list?.length ?? 0) ===
-			PAGE_SIZE
-				? allPages.length + 1
-				: undefined,
+			);
+		},
+		getNextPageParam: (lastPage, allPages) => {
+			const result = lastPage.payload.data.newResult.data.result[0];
+			if ((result?.list?.length ?? 0) !== PAGE_SIZE) {
+				return undefined;
+			}
+			const nextCursor = result?.nextCursor;
+			return nextCursor
+				? { page: allPages.length + 1, cursor: nextCursor }
+				: { page: allPages.length + 1 };
+		},
 		enabled: !!stagedQuery && isEnabledQuery,
 		// Keeps the table, and an open column filter in its header, mounted while
 		// a changed query loads.
