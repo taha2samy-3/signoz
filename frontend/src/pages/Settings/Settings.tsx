@@ -305,11 +305,6 @@ function SettingsPage(): JSX.Element {
 									<NavItem
 										key={item.key}
 										item={item}
-										href={
-											typeof item.key === 'string' && item.key.startsWith('/')
-												? item.key
-												: undefined
-										}
 										isActive={isActiveNavItem(item.key as string)}
 										isDisabled={false}
 										showIcon={false}

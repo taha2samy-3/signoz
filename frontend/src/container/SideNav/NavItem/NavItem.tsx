@@ -2,7 +2,6 @@ import { Tooltip } from 'antd';
 import { Badge } from '@signozhq/ui/badge';
 import cx from 'classnames';
 import { Pin, PinOff } from '@signozhq/icons';
-import { AppLink } from 'lib/router/AppLink';
 
 import { SidebarItem } from '../sideNav.types';
 
@@ -17,36 +16,40 @@ export default function NavItem({
 	isPinned,
 	showIcon,
 	dataTestId,
-	href,
 }: {
 	item: SidebarItem;
 	isActive: boolean;
-	onClick: (event: React.MouseEvent<HTMLElement, MouseEvent>) => void;
+	onClick: (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => void;
 	isDisabled: boolean;
 	onTogglePin?: (item: SidebarItem) => void;
 	isPinned?: boolean;
 	showIcon?: boolean;
 	dataTestId?: string;
-	href?: string;
 }): JSX.Element {
 	const { label, icon, isBeta, isNew, isEarlyAccess, tooltip } = item;
 
 	const handleTogglePinClick = (
 		event: React.MouseEvent<SVGSVGElement, MouseEvent>,
 	): void => {
-		event.preventDefault();
 		event.stopPropagation();
 		onTogglePin?.(item);
 	};
 
-	const className = cx(
-		'nav-item',
-		isActive ? 'active' : '',
-		isDisabled ? 'disabled' : '',
-	);
-
-	const content = (
-		<>
+	const navItem = (
+		<div
+			className={cx(
+				'nav-item',
+				isActive ? 'active' : '',
+				isDisabled ? 'disabled' : '',
+			)}
+			onClick={(event): void => {
+				if (isDisabled) {
+					return;
+				}
+				onClick(event);
+			}}
+			data-testid={dataTestId}
+		>
 			{showIcon && <div className="nav-item-active-marker" />}
 			<div className="nav-item-data">
 				{showIcon && (
@@ -107,46 +110,8 @@ export default function NavItem({
 					</Tooltip>
 				)}
 			</div>
-		</>
+		</div>
 	);
-
-	const navItem =
-		href && !isDisabled ? (
-			<AppLink
-				to={href}
-				className={className}
-				onClick={(event): void => {
-					if (
-						event.metaKey ||
-						event.ctrlKey ||
-						event.shiftKey ||
-						event.altKey ||
-						event.button !== 0
-					) {
-						return;
-					}
-					event.preventDefault();
-					onClick(event);
-				}}
-				data-testid={dataTestId}
-			>
-				{content}
-			</AppLink>
-		) : (
-			<div
-				className={className}
-				aria-disabled={isDisabled || undefined}
-				onClick={(event): void => {
-					if (isDisabled) {
-						return;
-					}
-					onClick(event);
-				}}
-				data-testid={dataTestId}
-			>
-				{content}
-			</div>
-		);
 
 	// Only non-pinnable items set `tooltip`; it would nest with the pin tooltip.
 	return (
@@ -161,5 +126,4 @@ NavItem.defaultProps = {
 	isPinned: false,
 	showIcon: false,
 	dataTestId: undefined,
-	href: undefined,
 };

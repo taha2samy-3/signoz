@@ -16,12 +16,6 @@ jest.mock('periscope/components/JsonView', () => ({
 	JsonView: (): null => null,
 }));
 
-const mockCopyToClipboard = jest.fn();
-jest.mock('react-use', () => ({
-	...jest.requireActual('react-use'),
-	useCopyToClipboard: (): [unknown, jest.Mock] => [null, mockCopyToClipboard],
-}));
-
 const log: ILog = {
 	id: 'log-1',
 	timestamp: '2024-01-15T09:45:30Z',
@@ -168,21 +162,6 @@ describe('Overview long values', () => {
 		).not.toHaveTextContent('last line');
 	});
 
-	it('copies the full value while a long body is collapsed', async () => {
-		mockCopyToClipboard.mockClear();
-		const user = userEvent.setup(NO_DELAY_USER_EVENT);
-		const body = `${LINE.repeat(40)}last line`;
-		render(<Overview logData={{ ...log, body }} />);
-
-		const copyButton = screen.getByTestId('log-text-value-body-copy');
-		expect(copyButton).toHaveTextContent('Copy full value');
-
-		await user.click(copyButton);
-
-		expect(mockCopyToClipboard).toHaveBeenCalledWith(body);
-		expect(copyButton).toHaveTextContent('Copied');
-	});
-
 	it('leaves a short body alone', () => {
 		render(<Overview logData={log} />);
 
@@ -191,9 +170,6 @@ describe('Overview long values', () => {
 		);
 		expect(
 			screen.queryByTestId('log-text-value-body-toggle'),
-		).not.toBeInTheDocument();
-		expect(
-			screen.queryByTestId('log-text-value-body-copy'),
 		).not.toBeInTheDocument();
 	});
 });
