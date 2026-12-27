@@ -90,9 +90,9 @@ Not included yet (tracked in Phase 2 continued below):
 | Move Audit Logs infinite scroll to cursor pagination; check multi-column `ORDER BY` pagination | M | `useAuditLogsQuery.ts`, [#7678](https://github.com/SigNoz/signoz/issues/7678) | Planned |
 | Keep filters across pagination (e.g., Exceptions) and prevent auto-refresh from closing open drawers | M | [#7475](https://github.com/SigNoz/signoz/issues/7475), [#8288](https://github.com/SigNoz/signoz/issues/8288), [#8106](https://github.com/SigNoz/signoz/issues/8106) | Planned |
 | Dynamic left-side quick filters matching active selections | M | [#6916](https://github.com/SigNoz/signoz/issues/6916) | Planned |
-| Server-default UTC timezone setting with persisted user preference | M | [#4687](https://github.com/SigNoz/signoz/issues/4687), `Timezone.tsx` | Planned |
-| Automatic metric step below 60 seconds on short ranges using reporting interval, plus PromQL lower bound | M | `pkg/querybuilder/time.go` (`TODO`) | Planned |
-| Fullscreen mode for Trace Details and ClickHouse query editor, plus dashboard Kiosk/TV mode | M | [#7146](https://github.com/SigNoz/signoz/issues/7146), [#7169](https://github.com/SigNoz/signoz/issues/7169) | Planned |
+| Server-default UTC timezone setting with persisted user preference | M | [#4687](https://github.com/SigNoz/signoz/issues/4687), `Timezone.tsx` | In PR #14 (`?tz=` + `window.__SIGNOZ_DEFAULT_TIMEZONE__`) |
+| Automatic metric step below 60 seconds on short ranges using reporting interval, plus PromQL lower bound | M | `pkg/querybuilder/time.go` (`TODO`), `pkg/querier/querier.go` | PromQL bound in PR #14; auto metric step `< 60s` intentionally kept at 60s (`NoStep_StaysAtAMinute`) |
+| Fullscreen mode for Trace Details and ClickHouse query editor, plus dashboard Kiosk/TV mode | M | [#7146](https://github.com/SigNoz/signoz/issues/7146), [#7169](https://github.com/SigNoz/signoz/issues/7169) | Trace Details & ClickHouse editor in PR #14; dashboard Kiosk pending |
 | Legend placement on the side of charts for high-series panels | M | [#6819](https://github.com/SigNoz/signoz/issues/6819) | Planned |
 | Improve browser memory/responsiveness on long ranges (6–12h+), after adding a long-range benchmark | M | Community feedback; measure first | Planned |
 | Light-mode contrast polish (e.g., All Attributes) | S | [#9516](https://github.com/SigNoz/signoz/issues/9516) | Planned |

@@ -124,3 +124,62 @@ func TestMetricStepInterval(t *testing.T) {
 		})
 	}
 }
+
+func TestPromQLStepInterval(t *testing.T) {
+	testCases := []struct {
+		name              string
+		timeRange         time.Duration
+		step              time.Duration
+		skipStepAlignment bool
+		expectedStep      time.Duration
+		expectedWarnings  int
+	}{
+		{
+			name:         "UnsetStep_UsesMetricRecommended",
+			timeRange:    15 * time.Minute,
+			expectedStep: time.Minute,
+		},
+		{
+			name:         "ShortRange_FiveSecondsKept",
+			timeRange:    15 * time.Minute,
+			step:         5 * time.Second,
+			expectedStep: 5 * time.Second,
+		},
+		{
+			name:             "LongRange_OneSecondClamped",
+			timeRange:        24 * time.Hour,
+			step:             time.Second,
+			expectedStep:     55 * time.Second,
+			expectedWarnings: 1,
+		},
+		{
+			name:              "SkipStepAlignment_BypassesMinClamp",
+			timeRange:         24 * time.Hour,
+			step:              time.Second,
+			skipStepAlignment: true,
+			expectedStep:      time.Second,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			q := &querier{logger: instrumentationtest.New().Logger()}
+			queries := []qbtypes.QueryEnvelope{{
+				Type: qbtypes.QueryTypePromQL,
+				Spec: qbtypes.PromQuery{
+					Name:              "A",
+					Query:             "up",
+					Step:              qbtypes.Step{Duration: testCase.step},
+					SkipStepAlignment: testCase.skipStepAlignment,
+				},
+			}}
+			end := uint64(1705311930000)
+			start := end - uint64(testCase.timeRange.Milliseconds())
+
+			warnings := q.adjustStepInterval(queries, start, end, nil)
+
+			assert.Equal(t, testCase.expectedStep, queries[0].GetStepInterval().Duration)
+			assert.Len(t, warnings, testCase.expectedWarnings)
+		})
+	}
+}

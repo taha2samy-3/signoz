@@ -1385,9 +1385,13 @@ func (q *querier) adjustStepInterval(queries []qbtypes.QueryEnvelope, start, end
 				}
 			}
 		case qbtypes.QueryTypePromQL:
-			// PromQL only fills an unset step — no min clamp.
-			if qe.GetStepInterval().Seconds() == 0 {
-				qe.SetStepInterval(secondsStep(metricRecommended))
+			promQuery, ok := qe.Spec.(qbtypes.PromQuery)
+			if ok && promQuery.SkipStepAlignment {
+				if qe.GetStepInterval().Seconds() == 0 {
+					qe.SetStepInterval(secondsStep(metricRecommended))
+				}
+			} else {
+				clampStep(qe, metricRecommended, traceLogMin, &warnings)
 			}
 		case qbtypes.QueryTypeBuilderAI:
 			clampStep(qe, traceLogRecommended, traceLogMin, &warnings)

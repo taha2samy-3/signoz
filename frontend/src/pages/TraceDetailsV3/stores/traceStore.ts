@@ -36,6 +36,7 @@ interface TraceStoreState {
 	colorByField: TelemetryFieldKey;
 	availableColorByOptions: ColorByOption[];
 	previewFields: TelemetryFieldKey[];
+	isFullscreen: boolean;
 
 	// --- Setters used only by TraceStoreSync and TraceDetailsOverview ---
 	setAvailableColorByFields: (fieldNames: string[] | undefined) => void;
@@ -48,6 +49,8 @@ interface TraceStoreState {
 	// --- Public actions (called from components) ---
 	setColorByField: (field: TelemetryFieldKey) => void;
 	setPreviewFields: (next: TelemetryFieldKey[]) => void;
+	setIsFullscreen: (isFullscreen: boolean) => void;
+	toggleFullscreen: () => void;
 }
 
 /**
@@ -134,6 +137,7 @@ export const useTraceStore = create<TraceStoreState>()((set, get) => ({
 		(opt) => opt.field.name === DEFAULT_COLOR_BY_FIELD.name,
 	),
 	previewFields: [],
+	isFullscreen: false,
 
 	setAvailableColorByFields: (availableColorByFieldNames): void => {
 		const { userPreferences } = get();
@@ -223,6 +227,10 @@ export const useTraceStore = create<TraceStoreState>()((set, get) => ({
 			},
 		);
 	},
+
+	setIsFullscreen: (isFullscreen): void => set({ isFullscreen }),
+	toggleFullscreen: (): void =>
+		set((state) => ({ isFullscreen: !state.isFullscreen })),
 }));
 
 export const setTraceStoreAvailableColorByFields = (
