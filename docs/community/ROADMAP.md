@@ -16,10 +16,11 @@ How the list was made (December 2026):
 | CI that needs no secrets | S | Done |
 | [Benchmarks and flame graphs](benchmarks.md) for the server under load, ClickHouse, the frontend and Go functions, reported on every pull request | M | Done |
 | [Docker image and Compose file](install.md), published with every release under a name other than SigNoz | S | Done |
+| Open-source PostgreSQL support (`pgx/v5` + Bun `pgdialect`, schema introspection, and OpenFGA PG storage; PR #10 / `v0.157.2-plus.2`) | M | Done (needs CI test coverage) |
 
 ### Server performance
 
-Found with the benchmarks. Measured on every pull request.
+Found with the benchmarks (`7503390b9` / PR #3). Measured on every pull request.
 
 | Item | Size | Status |
 |---|---|---|
@@ -27,7 +28,7 @@ Found with the benchmarks. Measured on every pull request.
 | Write chart data to JSON directly | S | Done |
 | Read span attributes without a JSON round trip | S | Done |
 | Keep the history of attribute columns for 10 seconds | S | Done |
-| Keep permission checks in memory. About 15% of server CPU under load, but a removed permission must take effect at once | M | Planned |
+| Keep permission checks in memory. About 15% of server CPU under load, but a removed permission must take effect at once | M | [Deferred](DEFERRED.md) (with OpenFGA) |
 | Read fewer rows for the newest logs. Smaller time windows would slow down searches with few matches | M | Not started; measure first |
 
 ## Phase 1: Login: done
@@ -70,20 +71,62 @@ Checked against the code in this branch. Requests that upstream has already solv
 
 Also done: the explorer controls stay inside narrow windows, a shared log link applies to the whole filter, and the field actions show on keyboard focus.
 
-Not included:
+Not included yet (tracked in Phase 2 continued below):
 
-- Dashboard list panels, Kubernetes events and the audit log page still page by offset, because they have page buttons.
+- Dashboard list panels and Kubernetes events still page by offset because they have page buttons. Audit Logs (`useAuditLogsQuery.ts`) uses infinite scroll with offset (`pageParam`) rather than page buttons and can move to cursor pagination.
 - The automatic step stays at 60 seconds. PromQL queries have no lower limit.
+
+### Phase 2 continued: UI/UX, tests and benchmarks (planned)
+
+#### UI and UX improvements
+
+| Item | Size | Source / Code | Status |
+|---|---|---|---|
+| Use real links (`<a>` / `<Link>`) in `NavItem` (only 2 callers: `SideNav.tsx`, `Settings.tsx`) so middle-click, `Ctrl+Click`, and keyboard nav work | S | [#11862](https://github.com/SigNoz/signoz/issues/11862) | Planned |
+| Self-host `Work Sans`, `Space Mono`, and `Fira Code` instead of loading from Google Fonts CDN | S | [#13910](https://github.com/SigNoz/signoz/issues/13910) | Planned |
+| Guard `contentEditable` elements in `useKeyboardHotkeys.tsx` and remove dead `'cm-editor'` tag entry | S | `useKeyboardHotkeys.tsx` | Planned |
+| Add "Copy full value" (or download) button on collapsed long log values (`> 64KB`) | S | `LogTextValue.tsx` | Planned |
+| Enable and persist column resizing in Logs table (reusing `TanStackTableView` `columnSizing` / `useColumnStore`) | S | [#5088](https://github.com/SigNoz/signoz/issues/5088) | Planned |
+| Move Audit Logs infinite scroll to cursor pagination; check multi-column `ORDER BY` pagination | M | `useAuditLogsQuery.ts`, [#7678](https://github.com/SigNoz/signoz/issues/7678) | Planned |
+| Keep filters across pagination (e.g., Exceptions) and prevent auto-refresh from closing open drawers | M | [#7475](https://github.com/SigNoz/signoz/issues/7475), [#8288](https://github.com/SigNoz/signoz/issues/8288), [#8106](https://github.com/SigNoz/signoz/issues/8106) | Planned |
+| Dynamic left-side quick filters matching active selections | M | [#6916](https://github.com/SigNoz/signoz/issues/6916) | Planned |
+| Server-default UTC timezone setting with persisted user preference | M | [#4687](https://github.com/SigNoz/signoz/issues/4687), `Timezone.tsx` | Planned |
+| Automatic metric step below 60 seconds on short ranges using reporting interval, plus PromQL lower bound | M | `pkg/querybuilder/time.go` (`TODO`) | Planned |
+| Fullscreen mode for Trace Details and ClickHouse query editor, plus dashboard Kiosk/TV mode | M | [#7146](https://github.com/SigNoz/signoz/issues/7146), [#7169](https://github.com/SigNoz/signoz/issues/7169) | Planned |
+| Legend placement on the side of charts for high-series panels | M | [#6819](https://github.com/SigNoz/signoz/issues/6819) | Planned |
+| Improve browser memory/responsiveness on long ranges (6–12h+), after adding a long-range benchmark | M | Community feedback; measure first | Planned |
+| Light-mode contrast polish (e.g., All Attributes) | S | [#9516](https://github.com/SigNoz/signoz/issues/9516) | Planned |
+| Audit Logs UI polish: enable auto-refresh and share modal, link `resource.id`, show method/route/status/IP in drawer summary, clearer empty state, drop `isBeta` once stable | S | `frontend/src/pages/AuditLogs/`, `menuItems.tsx` | Planned |
+
+#### Testing and benchmark expansion
+
+Current baseline: 6 Go `*_bench_test.go` files, 24 `scripts/bench/loadtest` scenarios (1h window, fixed concurrency 4), 9 `scripts/bench/frontend` pages (1h window, 1440×900, cold load only), 8 of 42 Python integration suites in CI (SQLite only), no PostgreSQL CI job, and no Playwright E2E job in CI.
+
+| Area | What to add | Size |
+|---|---|---|
+| **Go micro-benchmarks** (`micro`) | Add `*_bench_test.go` covering existing optimizations and hot paths: `pkg/telemetrymetadata` (10s column evolution cache & `FetchMetricReportingIntervalMulti`), `pkg/querybuilder` (cursor conditions, filter parsing/compilation, step bucketing), `pkg/statementbuilder` (logs/traces/metrics), `pkg/querier` (`QueryRange` orchestration & `adjustStepInterval`), `pkg/sqlstore/postgressqlstore` vs `sqlitesqlstore`, and `pkg/authn` (TOTP/OIDC verification). Keep `pkg/authz` benchmarks for later | M |
+| **System load test** (`scripts/bench/loadtest`) | Expand beyond 24 scenarios / 1h / concurrency 4: longer windows (6h, 24h), PromQL queries, cursor pagination walks (pages 1→2→5), short-step (`< 60s`) metric queries, complex trace attribute/resource filters & highlights, trace/metric field keys & values, alerts/saved views/service map/top operations, cold vs warm metadata cache, concurrency sweep (4, 16, 32), PostgreSQL vs SQLite run, and per-scenario ClickHouse `system.query_log` rows/bytes/memory stats | L |
+| **Frontend benchmark** (`scripts/bench/frontend`) | Expand beyond 9 pages / cold load: add `dashboard-detail` (10+ panels), `metrics-explorer` (with chart), `alert-details`, `service-map`, `exceptions`, `audit-logs`, `settings`, `login`; measure interactions (log scroll/cursor pagination, expand very long log body, 5,000-span waterfall/flamegraph zoom/expand, `Cmd+K`, switching time range to 6–12h+); capture `CLS`, `INP`, `DOMNodeCount`, `LayoutCount`, `ScriptDuration`, and peak heap; add narrow-viewport check (`768px` / `1024px`) | L |
+| **Integration tests in CI** (`community-integration.yaml`) | Audit and enable the 18 integration suites with zero license references (117 files): `alertmanager`, `alertmanagerrotation`, `clickhousecluster`, `logspipelines`, `promapiconformance`, `promqlconformance`, `querierai`, `querieraudit`, `queriercommon`, `querier_json_body`, `querierscalar`, `querier_skip_resource_fingerprint`, `queriertraces`, `quickfilter`, `semconvfamilies`, `spanmapper`, `thirdpartyapi`, `ttl`. Keep skipping license/OpenFGA/custom-role suites | M |
+| **PostgreSQL CI job** | Run Go SQL store tests and selected Python integration suites with `--sqlstore-provider postgres` against a PostgreSQL service container (validates PR #10 and fork migrations `9001+`) | M |
+| **Playwright E2E CI job** | Run `tests/e2e/` Chromium specs for core flows (auth, logs, traces, dashboards, alerts, app-shell, settings smoke) against the `community` web image, excluding license/custom-role specs | L |
 
 ## Phase 3: Features that are paid upstream
 
 | Item | Size | State in this branch |
 |---|---|---|
-| Audit log: who changed what | M | Events are already created for API requests, then dropped by a no-op provider. Needs a provider that stores them, and a page to read them |
-| Public dashboards: read-only link | M | Backend methods return "not implemented"; the page exists in the frontend |
-| Custom roles and dashboard-level access ([#9150](https://github.com/SigNoz/signoz/issues/9150), 11 👍) | L | Creating, changing and deleting roles returns "not implemented" |
+| Audit log: who changed what | M | Events are already created for API requests, then dropped by a no-op provider. Needs a provider that stores them, and enabling the existing `/audit-logs` page |
 | Anomaly detection alerts | L | Rule types exist; there is no evaluation |
 | Ingestion keys with rate limits | L | Every call returns "unsupported". Also needs a gateway in front of the collector |
+
+### Deferred (مؤجل)
+
+Moved out of active Phase 3 work. See [DEFERRED.md](DEFERRED.md) for current MIT scaffolding and when to revisit.
+
+| Item | Size | Status |
+|---|---|---|
+| Public dashboards: read-only link | M | [Deferred](DEFERRED.md) |
+| Custom roles and dashboard-level access ([#9150](https://github.com/SigNoz/signoz/issues/9150), 11 👍) | L | [Deferred](DEFERRED.md) |
 
 ## Phase 4: Reliability features, inspired by Dynatrace
 

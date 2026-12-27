@@ -7,6 +7,7 @@ import unittest
 
 import bundle_size
 import fold
+import integration_report
 import report
 
 RAW_MEMORY_PROFILE = """\
@@ -184,6 +185,38 @@ class BundleSizeTest(unittest.TestCase):
         self.assertEqual(set(result["chunks"]), {"index.js", "logs.js"})
         self.assertEqual(result["totals"]["js"], sum(result["chunks"].values()))
         self.assertEqual(result["initial"], result["chunks"]["index.js"])
+
+
+class IntegrationReportTest(unittest.TestCase):
+    def test_parse_and_render_passing_and_failing_suites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "junit-querierlogs.xml").write_text(
+                '<testsuite name="pytest" tests="3" failures="0" errors="0" skipped="1" time="4.2">'
+                '<testcase classname="logs" name="test_ok"/>'
+                '<testcase classname="logs" name="test_ok2"/>'
+                '<testcase classname="logs" name="test_skip"><skipped/></testcase>'
+                "</testsuite>"
+            )
+            (root / "junit-alertmanager.xml").write_text(
+                '<testsuites><testsuite name="pytest" tests="2" failures="1" errors="0" skipped="0" time="8.5">'
+                '<testcase classname="am" name="test_ok"/>'
+                '<testcase classname="am" name="test_bad"><failure message="boom|bad">trace</failure></testcase>'
+                "</testsuite></testsuites>"
+            )
+            parsed = [integration_report.parse_junit(str(p)) for p in sorted(root.glob("junit-*.xml"))]
+            text, code = integration_report.render_report(parsed, run_url="https://example.com/run/1")
+        self.assertEqual(code, 1)
+        self.assertTrue(text.startswith(integration_report.MARKER))
+        self.assertIn("`alertmanager` | ❌ | 1 | 1 | 0 | 0 | 8.5s", text)
+        self.assertIn("`querierlogs` | ✅ | 2 | 0 | 0 | 1 | 4.2s", text)
+        self.assertIn("boom\\|bad", text)
+        self.assertIn("https://example.com/run/1", text)
+
+    def test_empty_results_fails(self):
+        text, code = integration_report.render_report([])
+        self.assertEqual(code, 1)
+        self.assertIn("No JUnit XML", text)
 
 
 if __name__ == "__main__":

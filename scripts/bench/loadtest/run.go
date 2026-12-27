@@ -168,12 +168,19 @@ func scenarios(m manifest) []scenario {
 			"order": []any{map[string]any{"key": map[string]any{"name": "timestamp"}, "direction": "desc"}}}),
 		query("traces: failed spans", "raw", false, map[string]any{"signal": "traces", "limit": 100, "filter": filter("has_error = true"),
 			"order": []any{map[string]any{"key": map[string]any{"name": "timestamp"}, "direction": "desc"}}}),
+		query("traces: attribute filter", "raw", false, map[string]any{"signal": "traces", "limit": 100,
+			"filter": filter("http.response.status_code >= 500 AND db.system.name = 'postgresql'"),
+			"order":  []any{map[string]any{"key": map[string]any{"name": "timestamp"}, "direction": "desc"}}}),
+		query("traces: count over time by service", "time_series", false, map[string]any{"signal": "traces", "stepInterval": 60,
+			"aggregations": aggregation("count()"), "groupBy": []any{service}}),
 		query("traces: p99 over time by service", "time_series", false, map[string]any{"signal": "traces", "stepInterval": 60,
 			"aggregations": aggregation("p99(duration_nano)"), "groupBy": []any{service}}),
 		{"traces: open small trace", http.MethodPost, "/api/v4/traces/" + m.SmallTraceID + "/waterfall", map[string]any{"selectedSpanId": "", "uncollapsedSpans": []string{}}},
 		{"traces: open 5000-span trace", http.MethodPost, "/api/v4/traces/" + m.LargeTraceID + "/waterfall", map[string]any{"selectedSpanId": "", "uncollapsedSpans": []string{}}},
 		{"traces: flame graph, 5000 spans", http.MethodPost, "/api/v3/traces/" + m.LargeTraceID + "/flamegraph", map[string]any{"selectedSpanId": ""}},
 		{"services: list", http.MethodPost, "/api/v2/services", map[string]any{"start": start + "000000", "end": end + "000000", "tags": []any{}}},
+		{"services: top operations", http.MethodPost, "/api/v2/service/top_operations", map[string]any{"start": start + "000000", "end": end + "000000", "service": "frontend", "tags": []any{}, "limit": 20}},
+		{"services: dependency graph", http.MethodPost, "/api/v1/dependency_graph", map[string]any{"start": start + "000000", "end": end + "000000", "tags": []any{}}},
 
 		query("metrics: average CPU by pod", "time_series", false, map[string]any{"signal": "metrics", "stepInterval": 60, "groupBy": []any{field("k8s.pod.name", "resource", "string")},
 			"aggregations": []any{map[string]any{"metricName": "bench.cpu.utilization", "timeAggregation": "avg", "spaceAggregation": "avg", "temporality": "unspecified"}}}),
@@ -189,8 +196,13 @@ func scenarios(m manifest) []scenario {
 		get("metrics: list names", "/api/v2/metrics", url.Values{"start": {start}, "end": {end}, "limit": {"100"}}),
 
 		get("fields: log field names", "/api/v1/fields/keys", url.Values{"signal": {"logs"}, "limit": {"100"}}),
+		get("fields: trace field names", "/api/v1/fields/keys", url.Values{"signal": {"traces"}, "limit": {"100"}}),
+		get("fields: metric field names", "/api/v1/fields/keys", url.Values{"signal": {"metrics"}, "limit": {"100"}}),
 		get("fields: values of service.name", "/api/v1/fields/values", url.Values{"signal": {"logs"}, "name": {"service.name"}, "startUnixMilli": {start}, "endUnixMilli": {end}}),
+		get("fields: trace values of service.name", "/api/v1/fields/values", url.Values{"signal": {"traces"}, "name": {"service.name"}, "startUnixMilli": {start}, "endUnixMilli": {end}}),
 		get("dashboards: list", "/api/v2/dashboards", url.Values{}),
+		get("alerts: list rules", "/api/v3/rules", url.Values{}),
+		get("saved views: list", "/api/v2/saved_views", url.Values{}),
 	}
 }
 

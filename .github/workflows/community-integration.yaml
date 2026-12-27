@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         # Tests that activate a license or create custom roles need features that
-        # this fork does not have, so they are left out here and not changed.
+        # are not in this fork or are deferred (see docs/community/DEFERRED.md).
         include:
           # Builds the image with the frontend and starts it.
           - suite: with-web
@@ -56,6 +56,25 @@ jobs:
             args: integration/tests/querierlogs/
           - suite: queriermetrics
             args: integration/tests/queriermetrics/
+          - suite: alertmanager
+            args: integration/tests/alertmanager/
+          - suite: querieraudit
+            args: integration/tests/querieraudit/
+          - suite: queriercommon
+            args: integration/tests/queriercommon/
+          - suite: querier_json_body
+            args: integration/tests/querier_json_body/
+          - suite: querierscalar
+            args: integration/tests/querierscalar/
+          - suite: queriertraces
+            args: integration/tests/queriertraces/
+          - suite: quickfilter
+            args: integration/tests/quickfilter/
+          - suite: promqlconformance
+            args: integration/tests/promqlconformance/
+          - suite: postgres-smoke
+            provider: postgres
+            args: integration/tests/rootuser/ integration/tests/preference/
     name: ${{ matrix.suite }}
     defaults:
       run:
@@ -76,6 +95,50 @@ jobs:
       - name: test
         env:
           ARGS: ${{ matrix.args }}
+          PROVIDER: ${{ matrix.provider || 'sqlite' }}
+          SUITE: ${{ matrix.suite }}
         run: |
           # shellcheck disable=SC2086
-          uv run --frozen pytest --basetemp="$RUNNER_TEMP/pytest" -vv --sqlstore-provider sqlite $ARGS
+          uv run --frozen pytest --basetemp="$RUNNER_TEMP/pytest" --junitxml="$RUNNER_TEMP/junit-$SUITE.xml" -vv --sqlstore-provider "$PROVIDER" $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-junit-${{ matrix.suite }}
+          path: ${{ runner.temp }}/junit-${{ matrix.suite }}.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  report:
+    needs: [test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      CAN_WRITE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: integration-junit-*
+          path: ${{ runner.temp }}/junit
+      - name: build report
+        run: |
+          python3 scripts/bench/integration_report.py "$RUNNER_TEMP/junit" \
+            --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --output "$RUNNER_TEMP/integration-report.md"
+          cat "$RUNNER_TEMP/integration-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: comment on pull request
+        if: env.PULL_REQUEST != '' && env.CAN_WRITE == 'true'
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- community-integration -->"))) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/integration-report.md" --jq .html_url
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" -F body=@"$RUNNER_TEMP/integration-report.md" --jq .html_url
+          fi
