@@ -17,17 +17,23 @@ const [out, manifestPath, token, refreshToken, build] = process.argv.slice(2);
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 const base = 'http://127.0.0.1:8080';
 const range = `startTime=${manifest.startMs}&endTime=${manifest.endMs}`;
+const range6h = `startTime=${manifest.endMs - 6 * 3600 * 1000}&endTime=${manifest.endMs}`;
 
 const PAGES = {
 	home: '/home',
 	services: `/services?${range}`,
 	'service-details': `/services/frontend?${range}`,
+	'service-map': `/service-map?${range}`,
 	logs: `/logs/logs-explorer?${range}`,
+	'logs-6h': `/logs/logs-explorer?${range6h}`,
 	traces: `/traces-explorer?${range}`,
 	'trace-details': `/trace/${manifest.largeTraceId}`,
+	exceptions: `/exceptions?${range}`,
 	metrics: `/metrics-explorer/summary?${range}`,
+	'metrics-6h': `/metrics-explorer/summary?${range6h}`,
 	dashboards: '/dashboard',
 	alerts: '/alerts',
+	settings: '/settings/org-settings',
 };
 
 const maps = new Map();
@@ -109,12 +115,17 @@ for (const [name, url] of Object.entries(PAGES)) {
 	if (landed !== new URL(base + url).pathname) {
 		errors.add(`redirected to ${landed}`);
 	}
+	const metricValue = (metricName) => metrics.find((metric) => metric.name === metricName)?.value ?? 0;
 	results[name] = {
 		lcpMs: timing.lcp,
 		blockingMs: timing.blocking,
 		idleMs,
 		settled,
-		heapBytes: metrics.find((metric) => metric.name === 'JSHeapUsedSize').value,
+		heapBytes: metricValue('JSHeapUsedSize'),
+		totalHeapBytes: metricValue('JSHeapTotalSize'),
+		domNodes: metricValue('Nodes'),
+		layouts: metricValue('LayoutCount'),
+		scriptMs: metricValue('ScriptDuration') * 1000,
 		bytes: timing.bytes,
 		requests: timing.requests,
 		errors: [...errors],

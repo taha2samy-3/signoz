@@ -265,11 +265,13 @@ class Report:
                     self.problems.append(f"page `{name}`, new error: {cell(error)}")
                 for error in sorted(now & before):
                     self.warnings.append(f"page `{name}`: {cell(error)} (also in the baseline)")
+                dom_nodes = [r[name]["domNodes"] for r in current if name in r and "domNodes" in r[name]]
+                dom_text = f"{statistics.median(dom_nodes):.0f}" if dom_nodes else "—"
                 rows.append([name, *(f"{m:.0f}" for m in medians), size(statistics.median(r[name]["heapBytes"] for r in current)),
-                             str(statistics.median(r[name]["requests"] for r in current)), " ".join(sorted(set(verdicts)))])
+                             dom_text, str(statistics.median(r[name]["requests"] for r in current)), " ".join(sorted(set(verdicts)))])
             rows.sort(key=lambda row: -int(row[2]))
             body += "Cold load in Chromium, median of all rounds, slowest first. Times in ms.\n\n"
-            body += table(["Page", "LCP before", "LCP now", "Blocked before", "Blocked now", "Memory", "Requests", ""], rows)
+            body += table(["Page", "LCP before", "LCP now", "Blocked before", "Blocked now", "Memory", "DOM nodes", "Requests", ""], rows)
             body += "\n\nLCP is when the main content is visible. Blocked is how long the page could not react to input.\n\n"
         body += self.image("browser-logs", "Browser CPU time of the logs page")
         self.sections.append(("Frontend", body))
@@ -307,8 +309,8 @@ class Report:
         return text
 
 
-# A new server has no dashboards, and one search looks for text that is not there.
-EMPTY_IS_FINE = {"dashboards: list", "logs: rare text search"}
+# A new server has no dashboards, rules, or saved views, and one search looks for text that is not there.
+EMPTY_IS_FINE = {"dashboards: list", "alerts: list rules", "saved views: list", "logs: rare text search"}
 
 
 def server_errors(log):
