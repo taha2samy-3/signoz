@@ -1,6 +1,8 @@
-import { ChangeEvent, useCallback } from 'react';
+import { ChangeEvent, useCallback, useEffect, useState } from 'react';
 import MEditor, { Monaco } from '@monaco-editor/react';
 import { Color } from '@signozhq/design-tokens';
+import { Maximize2, X } from '@signozhq/icons';
+import { Button } from '@signozhq/ui/button';
 import { Input } from 'antd';
 import { LEGEND } from 'constants/global';
 import { useQueryBuilder } from 'hooks/queryBuilder/useQueryBuilder';
@@ -10,6 +12,8 @@ import { EQueryType } from 'types/common/dashboard';
 import { getFormatedLegend } from 'utils/getFormatedLegend';
 
 import QueryHeader from 'container/QueryBuilder/rawQueryEditors/QueryHeader';
+
+import './ClickHouse.styles.scss';
 
 interface IClickHouseQueryBuilderProps {
 	queryData: IClickHouseQuery;
@@ -22,8 +26,22 @@ function ClickHouseQueryBuilder({
 	queryIndex,
 	deletable,
 }: IClickHouseQueryBuilderProps): JSX.Element | null {
+	const [isFullscreen, setIsFullscreen] = useState(false);
 	const { handleSetQueryItemData, removeQueryTypeItemByIndex } =
 		useQueryBuilder();
+
+	useEffect(() => {
+		if (!isFullscreen) {
+			return undefined;
+		}
+		const handleKeyDown = (event: KeyboardEvent): void => {
+			if (event.key === 'Escape') {
+				setIsFullscreen(false);
+			}
+		};
+		window.addEventListener('keydown', handleKeyDown);
+		return (): void => window.removeEventListener('keydown', handleKeyDown);
+	}, [isFullscreen]);
 
 	const handleRemoveQuery = useCallback(() => {
 		removeQueryTypeItemByIndex(EQueryType.CLICKHOUSE, queryIndex);
@@ -95,29 +113,50 @@ function ClickHouseQueryBuilder({
 			onDelete={handleRemoveQuery}
 			deletable={deletable}
 		>
-			<MEditor
-				language="sql"
-				height="200px"
-				onChange={handleUpdateEditor}
-				value={queryData?.query}
-				onMount={(_, monaco): void => {
-					document.fonts.ready.then(() => {
-						monaco.editor.remeasureFonts();
-					});
-				}}
-				options={{
-					scrollbar: {
-						alwaysConsumeMouseWheel: false,
-					},
-					minimap: {
-						enabled: false,
-					},
-					fontSize: 14,
-					fontFamily: 'Space Mono',
-				}}
-				theme={isDarkMode ? 'my-theme' : 'light'}
-				beforeMount={setEditorTheme}
-			/>
+			<div
+				className={isFullscreen ? 'ch-editor-fullscreen' : undefined}
+				data-testid="clickhouse-editor-container"
+				data-fullscreen={isFullscreen ? 'true' : 'false'}
+			>
+				<div className="ch-editor-toolbar">
+					<Button
+						variant="ghost"
+						color="secondary"
+						size="sm"
+						aria-label={
+							isFullscreen ? 'Exit full screen editor' : 'Full screen editor'
+						}
+						testId="clickhouse-editor-fullscreen-btn"
+						onClick={(): void => setIsFullscreen((prev) => !prev)}
+					>
+						{isFullscreen ? <X size={14} /> : <Maximize2 size={14} />}
+						{isFullscreen ? 'Exit full screen' : 'Full screen'}
+					</Button>
+				</div>
+				<MEditor
+					language="sql"
+					height={isFullscreen ? '75vh' : '200px'}
+					onChange={handleUpdateEditor}
+					value={queryData?.query}
+					onMount={(_, monaco): void => {
+						document.fonts.ready.then(() => {
+							monaco.editor.remeasureFonts();
+						});
+					}}
+					options={{
+						scrollbar: {
+							alwaysConsumeMouseWheel: false,
+						},
+						minimap: {
+							enabled: false,
+						},
+						fontSize: 14,
+						fontFamily: 'Space Mono',
+					}}
+					theme={isDarkMode ? 'my-theme' : 'light'}
+					beforeMount={setEditorTheme}
+				/>
+			</div>
 			<Input
 				onChange={handleUpdateInput}
 				name="legend"

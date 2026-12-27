@@ -50,6 +50,25 @@ All notable decisions, tradeoffs, and verification results for Phase 2 are recor
   - Add a `go-test-postgres` job in `.github/workflows/community-ci.yaml` backed by a `postgres:16` service container setting `TEST_POSTGRES_DSN` to exercise `pkg/sqlstore/postgressqlstore` and `pkg/sqlschema/postgressqlschema`.
 - **Why:** PR #10 added PostgreSQL support with zero CI runs; doubling the integration suite matrix exposes real regressions while staying safely inside GitHub Actions concurrency/timeout limits.
 
+## D-015 — PromQL lower step bound respecting `SkipStepAlignment`
+
+- **Date:** 2026-12-27
+- **Decision:** Clamp PromQL queries in `pkg/querier/querier.go` using `clampStep(qe, metricRecommended, traceLogMin, &warnings)` when `!promQuery.SkipStepAlignment`, while keeping `SkipStepAlignment: true` unclamped (only filling unset step). Keep `NoStep_StaysAtAMinute` intact for builder metrics.
+- **Why:** Prevents runaway 1s-step PromQL queries over long ranges while preserving PromQL conformance tests that set `skipStepAlignment: true`.
+
+## D-016 — Fullscreen modes for Trace Details V3 and ClickHouse editor
+
+- **Date:** 2026-12-27
+- **Decision:** Add `isFullscreen` / `toggleFullscreen` / `setIsFullscreen` to `useTraceStore` (`TraceDetailsHeader` button + `TraceDetailsWrapper` fixed overlay with `Escape` and unmount reset) for `#7146`, and add a fullscreen overlay toggle (`75vh` height + `Escape`) to `ClickHouseQueryBuilder` (`query.tsx`) for `#7169`, using existing verified icons (`Maximize2`, `X`).
+
+## D-017 — Timezone fallback chain supporting `?tz=UTC` and `window.__SIGNOZ_DEFAULT_TIMEZONE__`
+
+- **Date:** 2026-12-27
+- **Decision:** Extract `resolveInitialTimezone` in `frontend/src/providers/Timezone.tsx` with priority: `?tz=` URL parameter → `localStorage` → `window.__SIGNOZ_DEFAULT_TIMEZONE__` → browser timezone. Invalid values are skipped safely.
+
 ## Verification log
 
-- Pending PR creation and CI run.
+- PR #11 (`bf4a1f4ba`) squash-merged into `community-plus`.
+- PR #12 (`feat/phase2-ui-quick-wins`, `df8182192`) open with expanded unit tests.
+- PR #13 (`feat/phase2-screenshots-audit-exceptions`, `a25b6829e`) open with expanded unit tests (cleaned stray PR #12 files).
+- PR #14 (`feat/phase2-remaining-ux-and-step`): `TestMetricStepInterval` / `TestPromQLStepInterval` run locally; frontend tests & bench await GitHub Actions re-enable (repo-level HTTP 422 disable confirmed unrelated to other repos like `Rampart`).

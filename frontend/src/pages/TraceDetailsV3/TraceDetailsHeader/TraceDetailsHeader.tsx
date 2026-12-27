@@ -8,7 +8,7 @@ import ROUTES from 'constants/routes';
 import dayjs from 'dayjs';
 import { navigate, back, hasInAppHistory } from 'lib/router/navigation';
 import { useAppParams } from 'lib/router/useAppParams';
-import { ArrowLeft, ChartPie } from '@signozhq/icons';
+import { ArrowLeft, ChartPie, Maximize2, X } from '@signozhq/icons';
 import KeyValueLabel from 'periscope/components/KeyValueLabel';
 import { DataSource } from 'types/common/queryBuilder';
 
@@ -77,6 +77,8 @@ function TraceDetailsHeader({
 	}, [tab, onFilteredSpansChange]);
 	const previewFields = useTraceStore((s) => s.previewFields);
 	const setPreviewFields = useTraceStore((s) => s.setPreviewFields);
+	const isFullscreen = useTraceStore((s) => s.isFullscreen);
+	const toggleFullscreen = useTraceStore((s) => s.toggleFullscreen);
 
 	const logTraceEvent = useTraceDetailLogEvent('v3', traceID);
 
@@ -161,6 +163,19 @@ function TraceDetailsHeader({
 										onClick={handleToggleAnalytics}
 									>
 										<ChartPie size={14} />
+									</Button>
+								</Tooltip>
+								<Tooltip title={isFullscreen ? 'Exit full screen' : 'Full screen'}>
+									<Button
+										variant="ghost"
+										size="sm"
+										icon
+										color="secondary"
+										aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+										testId="trace-fullscreen-button"
+										onClick={toggleFullscreen}
+									>
+										{isFullscreen ? <X size={14} /> : <Maximize2 size={14} />}
 									</Button>
 								</Tooltip>
 								<TraceOptionsMenu

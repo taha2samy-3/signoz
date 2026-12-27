@@ -1,3 +1,20 @@
 .info-banner-wrapper {
 	margin: 8px 8px 16px 16px;
 }
+
+.ch-editor-toolbar {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: 4px;
+}
+
+.ch-editor-fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 16px;
+	background: var(--surface-1);
+}
