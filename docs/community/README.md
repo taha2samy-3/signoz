@@ -7,6 +7,8 @@ This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is 
 - [Login with SAML 2.0](saml.md): setup for Keycloak, Microsoft Entra ID, Okta and Authentik
 - [Two-factor codes](totp.md): a second step for password login
 - [Roadmap](ROADMAP.md): what is planned, in which order, and why
+- [Phases 2](Phases%202/README.md): Phase 2 working notes and [decision log](Phases%202/DECISIONS.md)
+- [Deferred](DEFERRED.md): features postponed for now (OpenFGA custom roles, public dashboards)
 - [Benchmarks and flame graphs](benchmarks.md): how performance is measured
 
 ## Branches
