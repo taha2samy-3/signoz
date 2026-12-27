@@ -57,6 +57,49 @@ describe('NavItem', () => {
 		expect(event.defaultPrevented).toBe(false);
 	});
 
+	it('lets the browser handle middle clicks on anchor links', () => {
+		const onClick = jest.fn();
+
+		render(
+			<NavItem
+				item={item}
+				href="/logs/logs-explorer"
+				isActive={false}
+				isDisabled={false}
+				onClick={onClick}
+			/>,
+		);
+
+		const link = screen.getByRole('link', { name: /Logs/i });
+		const event = new MouseEvent('click', {
+			bubbles: true,
+			cancelable: true,
+			button: 1,
+		});
+		link.dispatchEvent(event);
+
+		expect(onClick).not.toHaveBeenCalled();
+		expect(event.defaultPrevented).toBe(false);
+	});
+
+	it('renders a non-link button-like item when href is omitted', () => {
+		const onClick = jest.fn();
+
+		render(
+			<NavItem
+				item={{ ...item, key: 'quick-search', label: 'Search' }}
+				isActive={false}
+				isDisabled={false}
+				onClick={onClick}
+				dataTestId="nav-item-search"
+			/>,
+		);
+
+		expect(screen.queryByRole('link')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByTestId('nav-item-search'));
+		expect(onClick).toHaveBeenCalledTimes(1);
+	});
+
 	it('does not navigate when toggling pin inside a link', () => {
 		const onClick = jest.fn();
 		const onTogglePin = jest.fn();

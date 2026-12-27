@@ -73,7 +73,7 @@ import signozBrandLogoUrl from '@/assets/Logos/signoz-brand-logo.svg';
 
 import { useCmdK } from '../../providers/cmdKProvider';
 import { routeConfig } from './config';
-import { buildNavUrl, getQueryString } from './helper';
+import { buildNavUrl, getNavItemHref, getQueryString } from './helper';
 import {
 	defaultMoreMenuItems,
 	getUserSettingsDropdownMenuItems,
@@ -750,27 +750,6 @@ function SideNav({ isPinned }: { isPinned: boolean }): JSX.Element {
 	// Check if sidebar is collapsed (not pinned, not hovered, and no dropdown open)
 	const isCollapsed = !isPinned && !isHovered && !isDropdownOpen;
 
-	const getNavItemHref = (item: SidebarItem): string | undefined => {
-		if (item.key === ROUTES.SETTINGS) {
-			return settingsRoute;
-		}
-		if (item.key === 'quick-search') {
-			return undefined;
-		}
-		if (item.key === aiAssistantMenuItem.key) {
-			return aiAssistantActiveConversationId
-				? ROUTES.AI_ASSISTANT.replace(
-						':conversationId',
-						aiAssistantActiveConversationId,
-					)
-				: aiAssistantMenuItem.key;
-		}
-		if (typeof item.key === 'string' && item.key.startsWith('/')) {
-			return item.key;
-		}
-		return undefined;
-	};
-
 	const renderNavItems = (
 		items: SidebarItem[],
 		allowPin?: boolean,
@@ -781,7 +760,13 @@ function SideNav({ isPinned }: { isPinned: boolean }): JSX.Element {
 					showIcon
 					key={item.key || index}
 					item={item}
-					href={getNavItemHref(item)}
+					href={getNavItemHref(item.key, {
+						settingsKey: ROUTES.SETTINGS,
+						settingsRoute,
+						aiAssistantKey: aiAssistantMenuItem.key,
+						aiAssistantRouteTemplate: ROUTES.AI_ASSISTANT,
+						aiAssistantConversationId: aiAssistantActiveConversationId,
+					})}
 					isActive={activeMenuKey === item.key}
 					isDisabled={
 						isWorkspaceBlocked &&

@@ -1,8 +1,10 @@
 import {
+	act,
 	NO_DELAY_USER_EVENT,
 	render,
 	screen,
 	userEvent,
+	waitFor,
 	within,
 } from 'tests/test-utils';
 import { ILog } from 'types/api/logs/log';
@@ -181,6 +183,36 @@ describe('Overview long values', () => {
 
 		expect(mockCopyToClipboard).toHaveBeenCalledWith(body);
 		expect(copyButton).toHaveTextContent('Copied');
+	});
+
+	it('resets the copy label after 2 seconds and keeps copying when expanded', async () => {
+		jest.useFakeTimers();
+		try {
+			mockCopyToClipboard.mockClear();
+			const user = userEvent.setup({
+				...NO_DELAY_USER_EVENT,
+				advanceTimers: jest.advanceTimersByTime,
+			});
+			const body = `${LINE.repeat(40)}last line`;
+			render(<Overview logData={{ ...log, body }} />);
+
+			const copyButton = screen.getByTestId('log-text-value-body-copy');
+			await user.click(copyButton);
+			expect(copyButton).toHaveTextContent('Copied');
+
+			act(() => {
+				jest.advanceTimersByTime(2000);
+			});
+			await waitFor(() =>
+				expect(copyButton).toHaveTextContent('Copy full value'),
+			);
+
+			await user.click(screen.getByTestId('log-text-value-body-toggle'));
+			await user.click(copyButton);
+			expect(mockCopyToClipboard).toHaveBeenLastCalledWith(body);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	it('leaves a short body alone', () => {

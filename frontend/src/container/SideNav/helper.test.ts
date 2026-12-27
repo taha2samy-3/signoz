@@ -1,4 +1,4 @@
-import { getQueryString } from './helper';
+import { getNavItemHref, getQueryString } from './helper';
 
 describe('getQueryString', () => {
 	it('returns an array of query strings for given available parameters and URLSearchParams', () => {
@@ -30,5 +30,45 @@ describe('getQueryString', () => {
 		const result = getQueryString(availableParams, params);
 
 		expect(result).toStrictEqual([]);
+	});
+});
+
+describe('getNavItemHref', () => {
+	it('returns route paths for regular nav keys', () => {
+		expect(getNavItemHref('/logs/logs-explorer')).toBe('/logs/logs-explorer');
+		expect(getNavItemHref('/alerts?tab=Channels')).toBe('/alerts?tab=Channels');
+	});
+
+	it('returns undefined for non-route actions', () => {
+		expect(getNavItemHref('quick-search')).toBeUndefined();
+		expect(getNavItemHref('chat-support')).toBeUndefined();
+		expect(getNavItemHref(undefined)).toBeUndefined();
+	});
+
+	it('resolves the settings route override', () => {
+		expect(
+			getNavItemHref('/settings', {
+				settingsKey: '/settings',
+				settingsRoute: '/settings/org-settings',
+			}),
+		).toBe('/settings/org-settings');
+	});
+
+	it('resumes the active AI assistant conversation when present', () => {
+		expect(
+			getNavItemHref('/ai-assistant/new', {
+				aiAssistantKey: '/ai-assistant/new',
+				aiAssistantRouteTemplate: '/ai-assistant/:conversationId',
+				aiAssistantConversationId: 'conv-42',
+			}),
+		).toBe('/ai-assistant/conv-42');
+
+		expect(
+			getNavItemHref('/ai-assistant/new', {
+				aiAssistantKey: '/ai-assistant/new',
+				aiAssistantRouteTemplate: '/ai-assistant/:conversationId',
+				aiAssistantConversationId: null,
+			}),
+		).toBe('/ai-assistant/new');
 	});
 });

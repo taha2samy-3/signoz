@@ -113,4 +113,23 @@ describe('KeyboardHotkeysProvider', () => {
 		fireEvent.keyUp(getByTestId('editable-child'), { key: 'a' });
 		expect(handleShortcut).not.toHaveBeenCalled();
 	});
+
+	it('still triggers shortcuts on contenteditable="false" elements', () => {
+		const handleShortcut = jest.fn();
+
+		const { getByTestId } = render(
+			<KeyboardHotkeysProvider>
+				<>
+					<TestComponentWithRegister handleShortcut={handleShortcut} />
+					<div contentEditable={false} data-testid="non-editable">
+						text
+					</div>
+				</>
+			</KeyboardHotkeysProvider>,
+		);
+
+		fireEvent.keyDown(getByTestId('non-editable'), { key: 'a' });
+		fireEvent.keyUp(getByTestId('non-editable'), { key: 'a' });
+		expect(handleShortcut).toHaveBeenCalledTimes(1);
+	});
 });
