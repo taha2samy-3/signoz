@@ -50,6 +50,26 @@ All notable decisions, tradeoffs, and verification results for Phase 2 are recor
   - Add a `go-test-postgres` job in `.github/workflows/community-ci.yaml` backed by a `postgres:16` service container setting `TEST_POSTGRES_DSN` to exercise `pkg/sqlstore/postgressqlstore` and `pkg/sqlschema/postgressqlschema`.
 - **Why:** PR #10 added PostgreSQL support with zero CI runs; doubling the integration suite matrix exposes real regressions while staying safely inside GitHub Actions concurrency/timeout limits.
 
+## D-012 — Keep and embed before/after Chromium screenshots in CI PR comments
+
+- **Date:** 2026-12-27
+- **Decision:** Keep round-1 `baseline.1.<page>.png` and `current.1.<page>.png` as `before.<page>.png` and `after.<page>.png` in `scripts/bench/frontend.sh`, publish them to `bench-results` in `.github/workflows/community-bench.yaml`, and render a collapsible `Before / after screenshots` Markdown table inside `scripts/bench/report.py`.
+- **Why:** `pages.mjs` already captures PNGs for every page and `frontend.sh` was deleting them. Embedding them in the PR comment gives visual before/after review with zero local machine usage.
+
+## D-013 — Audit Logs cursor pagination and drawer/toolbar polish
+
+- **Date:** 2026-12-27
+- **Decision:** Move `useAuditLogsQuery.ts` to use `nextCursor` when returned (falling back cleanly to offset when absent so existing offset mocks stay valid), enable auto-refresh and share modal on `AuditLogs/index.tsx`, link `dashboard` and `role` `resource.id` values via `AppLink` and show HTTP method/route/status and client IP in `DetailsDrawer.tsx`, and make the empty state hint clearer.
+- **Why:** Matches `LogsExplorerViews` cursor behavior while making security triage faster.
+
+## D-014 — Fix Exceptions filter pagination bugs and mark `#5088` already done
+
+- **Date:** 2026-12-27
+- **Decision:** Reset `offset: 0` when searching filters in `AllError/index.tsx`, pass empty string instead of `String(undefined)`, and omit empty/undefined `compositeQuery` query params. Mark `#5088` (Logs column resize persistence) as already done upstream because `LogsExplorerList` passes `columnStorageKey={LOCALSTORAGE.LOGS_LIST_COLUMNS}` to `TanStackTable`.
+
 ## Verification log
 
-- Pending PR creation and CI run.
+- PR #11 (`bf4a1f4ba`) squash-merged into `community-plus`.
+- PR #12 (`feat/phase2-ui-quick-wins`, `cb90a980d`) opened for UI/UX quick wins (`D-008`–`D-011` live on that branch).
+- **CI blocker (2026-12-27):** `gh workflow run community-ci.yaml` returned `HTTP 422: Actions has been disabled for this repository.` even though `actions/permissions` reports `"enabled": true`. Only the repository owner can re-enable Actions / resolve account billing or policy in GitHub Settings.
+- PR #13 (`feat/phase2-screenshots-audit-exceptions`): pending push and lightweight local checks.

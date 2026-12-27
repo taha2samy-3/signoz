@@ -102,7 +102,7 @@ function AuditLogs(): JSX.Element {
 							</div>
 							<div className={styles.queryToolbarRight}>
 								{!isEmpty(warning) && <WarningPopover warningData={warning} />}
-								<DateTimeSelectionV2 showAutoRefresh={false} hideShareModal />
+								<DateTimeSelectionV2 showAutoRefresh />
 								<RunQueryBtn
 									isLoadingQueries={isFetching}
 									handleCancelQuery={handleCancelQuery}

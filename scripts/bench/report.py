@@ -274,6 +274,20 @@ class Report:
             body += table(["Page", "LCP before", "LCP now", "Blocked before", "Blocked now", "Memory", "DOM nodes", "Requests", ""], rows)
             body += "\n\nLCP is when the main content is visible. Blocked is how long the page could not react to input.\n\n"
         body += self.image("browser-logs", "Browser CPU time of the logs page")
+        if self.images:
+            before_pages = {os.path.basename(p)[len("before."):-len(".png")] for p in glob.glob(os.path.join(folder, "before.*.png"))}
+            after_pages = {os.path.basename(p)[len("after."):-len(".png")] for p in glob.glob(os.path.join(folder, "after.*.png"))}
+            shared_pages = sorted(before_pages & after_pages)
+            if shared_pages:
+                shot_rows = [
+                    [
+                        f"`{page}`",
+                        f"[![before {page}]({self.images}/before.{page}.png)]({self.images}/before.{page}.png)",
+                        f"[![after {page}]({self.images}/after.{page}.png)]({self.images}/after.{page}.png)",
+                    ]
+                    for page in shared_pages
+                ]
+                body += "\n" + details("Before / after screenshots", table(["Page", "Before", "After"], shot_rows, ["---", "---", "---"]))
         self.sections.append(("Frontend", body))
 
     def micro(self, folder):

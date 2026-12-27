@@ -83,6 +83,34 @@ describe('DetailsDrawer', () => {
 		);
 	});
 
+	it('links dashboard resource IDs and shows HTTP request context', async () => {
+		renderDrawer(
+			buildAuditLog({
+				attributes: {
+					...first.attributes,
+					'http.request.method': 'DELETE',
+					'http.route': '/api/v2/dashboards/{id}',
+					'http.response.status_code': 204,
+					'client.address': '10.0.0.5',
+				},
+			}),
+		);
+
+		const resourceLink = await screen.findByRole('link', {
+			name: 'dash-001-abcdef-123456',
+		});
+		expect(resourceLink).toHaveAttribute(
+			'href',
+			'/dashboard/dash-001-abcdef-123456',
+		);
+		expect(
+			screen.getByTestId('audit-log-detail-http-request'),
+		).toHaveTextContent('DELETE /api/v2/dashboards/{id} (204)');
+		expect(screen.getByTestId('audit-log-detail-client-ip')).toHaveTextContent(
+			'10.0.0.5',
+		);
+	});
+
 	it('shows the failure outcome', async () => {
 		renderDrawer(
 			buildAuditLog({

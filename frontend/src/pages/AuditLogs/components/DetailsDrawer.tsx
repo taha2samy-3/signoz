@@ -9,6 +9,8 @@ import { getBodyMessage } from 'lib/logs/logBody';
 import { useIsBodyJsonEnabled } from 'hooks/logs/useIsBodyJsonEnabled';
 
 import { DATE_TIME_FORMATS } from '@/constants/dateTimeFormats';
+import ROUTES from '@/constants/routes';
+import { AppLink } from '@/lib/router/AppLink';
 import { useTimezone } from '@/providers/Timezone';
 
 import { AuditLog } from '../types';
@@ -30,6 +32,22 @@ import LogNavigation from '@/components/LogDetail/LogDetailsHeader/LogNavigation
 import { LogNavigationHint } from '@/components/LogDetail/LogNavigationHint/LogNavigationHint';
 import { useArrowKeyNavigation } from '@/container/TracesExplorer/SpanDrawer/useArrowKeyNavigation';
 import { useCloseOnOutsideClick } from '@/hooks/logs/useCloseOnOutsideClick';
+
+function getResourceHref(
+	kind: string | undefined,
+	id: string | undefined,
+): string | undefined {
+	if (!kind || !id) {
+		return undefined;
+	}
+	if (kind === 'dashboard') {
+		return ROUTES.DASHBOARD.replace(':dashboardId', encodeURIComponent(id));
+	}
+	if (kind === 'role') {
+		return ROUTES.ROLE_DETAILS.replace(':roleId', encodeURIComponent(id));
+	}
+	return undefined;
+}
 
 export const DetailsDrawer = ({
 	logs,
@@ -160,14 +178,42 @@ export const DetailsDrawer = ({
 						label={getColumnHeader(AUDIT_FIELD.RESOURCE_ID)}
 						testId="audit-log-detail-resource-id"
 					>
-						<span className={cx(styles.mono, styles.muted)}>
-							{getAuditFieldDisplay(
+						{(() => {
+							const resourceId = getAuditFieldDisplay(
 								activeLog,
 								AUDIT_FIELD.RESOURCE_ID,
 								isBodyJsonEnabled,
-							)}
-						</span>
+							);
+							const href = getResourceHref(
+								activeLog.resource['signoz.resource.kind'],
+								activeLog.resource['signoz.resource.id'],
+							);
+							return href ? (
+								<AppLink to={href} className={cx(styles.mono, styles.muted)}>
+									{resourceId}
+								</AppLink>
+							) : (
+								<span className={cx(styles.mono, styles.muted)}>{resourceId}</span>
+							);
+						})()}
 					</DetailsField>
+					{activeLog.attributes['http.request.method'] && (
+						<DetailsField
+							label="Http Request"
+							testId="audit-log-detail-http-request"
+						>
+							<span className={cx(styles.mono, styles.muted)}>
+								{`${activeLog.attributes['http.request.method']} ${activeLog.attributes['http.route'] || activeLog.attributes['url.path'] || ''}${activeLog.attributes['http.response.status_code'] ? ` (${activeLog.attributes['http.response.status_code']})` : ''}`.trim()}
+							</span>
+						</DetailsField>
+					)}
+					{activeLog.attributes['client.address'] && (
+						<DetailsField label="Client Address" testId="audit-log-detail-client-ip">
+							<span className={cx(styles.mono, styles.muted)}>
+								{activeLog.attributes['client.address']}
+							</span>
+						</DetailsField>
+					)}
 				</div>
 			) : null}
 			<div className={styles.dataViewer}>

@@ -49,5 +49,16 @@ for folded in "$out"/profile.*.folded; do
   page=$(basename "$folded" .folded)
   [ -s "$folded" ] && flamegraph "$folded" "Browser CPU: ${page#profile.}" js microseconds "${folded%.folded}.svg" || true
 done
-rm -f "$loadtest" "$out"/baseline.*.png "$out"/current.*.png
+rm -f "$loadtest"
+for img in "$out"/baseline.1.*.png; do
+  [ -f "$img" ] || continue
+  page=${img##*/baseline.1.}
+  cp "$img" "$out/before.$page"
+done
+for img in "$out"/current.1.*.png; do
+  [ -f "$img" ] || continue
+  page=${img##*/current.1.}
+  cp "$img" "$out/after.$page"
+done
+rm -f "$out"/baseline.*.png "$out"/current.*.png
 rm -rf "$out/data"

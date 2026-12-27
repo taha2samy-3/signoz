@@ -171,6 +171,23 @@ class FrontendReportTest(unittest.TestCase):
         self.assertEqual(result.problems, ["page `logs`, new error: new"])
         self.assertEqual(result.warnings, ["page `logs`: known (also in the baseline)"])
 
+    def test_before_after_screenshots_are_embedded(self):
+        page = {"lcpMs": 1000, "blockingMs": 200, "heapBytes": 1, "requests": 5, "errors": []}
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for version in ("baseline", "current"):
+                (root / f"{version}.size.json").write_text(json.dumps({"totals": {"js": 10, "css": 5}, "initial": 3, "chunks": {"a.js": 10}}))
+                for number in range(1, 4):
+                    (root / f"{version}.{number}.json").write_text(json.dumps({"logs": page}))
+            (root / "before.logs.png").write_bytes(b"png")
+            (root / "after.logs.png").write_bytes(b"png")
+            result = report.Report(images="https://example.com/img")
+            result.frontend(folder)
+            text = result.render("a" * 40, "b" * 40)
+        self.assertIn("Before / after screenshots", text)
+        self.assertIn("https://example.com/img/before.logs.png", text)
+        self.assertIn("https://example.com/img/after.logs.png", text)
+
 
 class BundleSizeTest(unittest.TestCase):
     def test_measure(self):

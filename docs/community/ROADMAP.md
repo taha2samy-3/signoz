@@ -86,9 +86,10 @@ Not included yet (tracked in Phase 2 continued below):
 | Self-host `Work Sans`, `Space Mono`, and `Fira Code` instead of loading from Google Fonts CDN | S | [#13910](https://github.com/SigNoz/signoz/issues/13910) | Planned |
 | Guard `contentEditable` elements in `useKeyboardHotkeys.tsx` and remove dead `'cm-editor'` tag entry | S | `useKeyboardHotkeys.tsx` | Planned |
 | Add "Copy full value" (or download) button on collapsed long log values (`> 64KB`) | S | `LogTextValue.tsx` | Planned |
-| Enable and persist column resizing in Logs table (reusing `TanStackTableView` `columnSizing` / `useColumnStore`) | S | [#5088](https://github.com/SigNoz/signoz/issues/5088) | Planned |
-| Move Audit Logs infinite scroll to cursor pagination; check multi-column `ORDER BY` pagination | M | `useAuditLogsQuery.ts`, [#7678](https://github.com/SigNoz/signoz/issues/7678) | Planned |
-| Keep filters across pagination (e.g., Exceptions) and prevent auto-refresh from closing open drawers | M | [#7475](https://github.com/SigNoz/signoz/issues/7475), [#8288](https://github.com/SigNoz/signoz/issues/8288), [#8106](https://github.com/SigNoz/signoz/issues/8106) | Planned |
+| Enable and persist column resizing in Logs table (reusing `TanStackTableView` `columnSizing` / `useColumnStore`) | S | [#5088](https://github.com/SigNoz/signoz/issues/5088) | Done upstream (`LogsExplorerList` passes `columnStorageKey={LOCALSTORAGE.LOGS_LIST_COLUMNS}` to `TanStackTable`) |
+| Before/after Chromium screenshots embedded in the `community-bench` PR comment | S | `scripts/bench/frontend.sh`, `report.py` | In PR 3 |
+| Move Audit Logs infinite scroll to cursor pagination; check multi-column `ORDER BY` pagination | M | `useAuditLogsQuery.ts`, [#7678](https://github.com/SigNoz/signoz/issues/7678) | In PR 3 |
+| Keep filters across pagination (e.g., Exceptions) and prevent auto-refresh from closing open drawers | M | [#7475](https://github.com/SigNoz/signoz/issues/7475), [#8288](https://github.com/SigNoz/signoz/issues/8288), [#8106](https://github.com/SigNoz/signoz/issues/8106) | Exceptions fixed in PR 3; Infra drawer check pending |
 | Dynamic left-side quick filters matching active selections | M | [#6916](https://github.com/SigNoz/signoz/issues/6916) | Planned |
 | Server-default UTC timezone setting with persisted user preference | M | [#4687](https://github.com/SigNoz/signoz/issues/4687), `Timezone.tsx` | Planned |
 | Automatic metric step below 60 seconds on short ranges using reporting interval, plus PromQL lower bound | M | `pkg/querybuilder/time.go` (`TODO`) | Planned |
@@ -96,7 +97,7 @@ Not included yet (tracked in Phase 2 continued below):
 | Legend placement on the side of charts for high-series panels | M | [#6819](https://github.com/SigNoz/signoz/issues/6819) | Planned |
 | Improve browser memory/responsiveness on long ranges (6–12h+), after adding a long-range benchmark | M | Community feedback; measure first | Planned |
 | Light-mode contrast polish (e.g., All Attributes) | S | [#9516](https://github.com/SigNoz/signoz/issues/9516) | Planned |
-| Audit Logs UI polish: enable auto-refresh and share modal, link `resource.id`, show method/route/status/IP in drawer summary, clearer empty state, drop `isBeta` once stable | S | `frontend/src/pages/AuditLogs/`, `menuItems.tsx` | Planned |
+| Audit Logs UI polish: enable auto-refresh and share modal, link `resource.id`, show method/route/status/IP in drawer summary, clearer empty state, drop `isBeta` once stable | S | `frontend/src/pages/AuditLogs/`, `menuItems.tsx` | In PR 3 |
 
 #### Testing and benchmark expansion
 
