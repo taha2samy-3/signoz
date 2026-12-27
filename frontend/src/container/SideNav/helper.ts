@@ -19,3 +19,38 @@ export const buildNavUrl = (key: string, queryString: string[]): string => {
 	}
 	return `${key}?${queryString.join('&')}`;
 };
+
+export interface NavItemHrefOptions {
+	settingsKey?: string;
+	settingsRoute?: string;
+	aiAssistantKey?: string;
+	aiAssistantRouteTemplate?: string;
+	aiAssistantConversationId?: string | null;
+}
+
+export const getNavItemHref = (
+	key: unknown,
+	options: NavItemHrefOptions = {},
+): string | undefined => {
+	if (typeof key !== 'string') {
+		return undefined;
+	}
+	if (options.settingsKey && options.settingsRoute && key === options.settingsKey) {
+		return options.settingsRoute;
+	}
+	if (key === 'quick-search') {
+		return undefined;
+	}
+	if (
+		options.aiAssistantKey &&
+		key === options.aiAssistantKey &&
+		options.aiAssistantConversationId &&
+		options.aiAssistantRouteTemplate
+	) {
+		return options.aiAssistantRouteTemplate.replace(
+			':conversationId',
+			options.aiAssistantConversationId,
+		);
+	}
+	return key.startsWith('/') ? key : undefined;
+};

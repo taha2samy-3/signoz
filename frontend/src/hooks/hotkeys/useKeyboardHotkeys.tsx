@@ -34,7 +34,7 @@ const KeyboardHotkeysContext = createContext<KeyboardHotkeysContextReturnValue>(
 	},
 );
 
-const IGNORE_INPUTS = ['input', 'textarea', 'cm-editor']; // Inputs in which hotkey events will be ignored
+const IGNORE_INPUTS = ['input', 'textarea']; // Inputs in which hotkey events will be ignored
 
 export function useKeyboardHotkeys(): KeyboardHotkeysContextReturnValue {
 	const context = useContext(KeyboardHotkeysContext);
@@ -86,10 +86,14 @@ export function KeyboardHotkeysProvider({
 
 		const isCodeMirrorEditor = target.closest('.cm-editor') !== null;
 		const isMonacoEditor = target.closest('.monaco-editor') !== null;
+		const isContentEditable =
+			(target instanceof HTMLElement && target.isContentEditable) ||
+			target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
 		if (
 			IGNORE_INPUTS.includes(target.tagName.toLowerCase()) ||
 			isCodeMirrorEditor ||
-			isMonacoEditor
+			isMonacoEditor ||
+			isContentEditable
 		) {
 			return;
 		}

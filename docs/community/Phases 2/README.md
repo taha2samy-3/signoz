@@ -11,8 +11,8 @@ Working folder for Phase 2 continuation (interface improvements, UI/UX polish, t
 
 | Stream | Branch / PR | Status | Notes |
 |---|---|---|---|
-| **PR 1: Test & benchmark expansion + PR comment reporting** | `feat/phase2-bench-and-tests` | In progress | All heavy tests and benchmarks run on GitHub Actions CI only (no local benchmarks). Adds Go micro-benchmarks, loadtest/frontend scenarios, PostgreSQL CI job, additional unlicensed integration suites, and `<!-- community-integration -->` PR comment reporting |
-| UI/UX Quick Wins (`NavItem` real links, self-hosted fonts, `contentEditable` hotkey guard, long-log Copy button) | Planned | Not started | Wait for PR 1 CI baseline first |
+| **PR 1: Test & benchmark expansion + PR comment reporting** | `feat/phase2-bench-and-tests` / [#11](https://github.com/taha2samy-3/signoz/pull/11) | Merged (`bf4a1f4ba`) | Note: GitHub Actions check suites did not trigger yet on #11 or the push commit |
+| **PR 2: UI/UX Quick Wins** (`NavItem` real links, self-hosted fonts, `contentEditable` hotkey guard, long-log Copy button) | `feat/phase2-ui-quick-wins` | In progress | Minimal targeted unit tests only locally; full suite runs on CI |
 | Logs table resize/persistence, Audit Logs cursor pagination, filter retention, auto-refresh drawer fix | Planned | Not started | See [ROADMAP.md](../ROADMAP.md) |
 | Default UTC timezone, auto step `< 60s` + PromQL limit, fullscreen Trace/ClickHouse editor, side legend | Planned | Not started | See [ROADMAP.md](../ROADMAP.md) |
 | Long-range (6–12h+) browser memory/lag investigation | Planned | Not started | Measure via new `logs-6h` and `metrics-6h` pages in `scripts/bench/frontend` first |

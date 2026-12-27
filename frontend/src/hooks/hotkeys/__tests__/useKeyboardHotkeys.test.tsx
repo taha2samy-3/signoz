@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -89,5 +89,47 @@ describe('KeyboardHotkeysProvider', () => {
 		document.dispatchEvent(new KeyboardEvent('keyup', { key: 'a' }));
 
 		expect(handleShortcut).not.toHaveBeenCalled();
+	});
+
+	it('ignores keydown events inside contenteditable elements', () => {
+		const handleShortcut = jest.fn();
+
+		const { getByTestId } = render(
+			<KeyboardHotkeysProvider>
+				<>
+					<TestComponentWithRegister handleShortcut={handleShortcut} />
+					<div contentEditable suppressContentEditableWarning data-testid="editable">
+						<span data-testid="editable-child">text</span>
+					</div>
+				</>
+			</KeyboardHotkeysProvider>,
+		);
+
+		fireEvent.keyDown(getByTestId('editable'), { key: 'a' });
+		fireEvent.keyUp(getByTestId('editable'), { key: 'a' });
+		expect(handleShortcut).not.toHaveBeenCalled();
+
+		fireEvent.keyDown(getByTestId('editable-child'), { key: 'a' });
+		fireEvent.keyUp(getByTestId('editable-child'), { key: 'a' });
+		expect(handleShortcut).not.toHaveBeenCalled();
+	});
+
+	it('still triggers shortcuts on contenteditable="false" elements', () => {
+		const handleShortcut = jest.fn();
+
+		const { getByTestId } = render(
+			<KeyboardHotkeysProvider>
+				<>
+					<TestComponentWithRegister handleShortcut={handleShortcut} />
+					<div contentEditable={false} data-testid="non-editable">
+						text
+					</div>
+				</>
+			</KeyboardHotkeysProvider>,
+		);
+
+		fireEvent.keyDown(getByTestId('non-editable'), { key: 'a' });
+		fireEvent.keyUp(getByTestId('non-editable'), { key: 'a' });
+		expect(handleShortcut).toHaveBeenCalledTimes(1);
 	});
 });

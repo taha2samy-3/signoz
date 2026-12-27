@@ -73,7 +73,7 @@ import signozBrandLogoUrl from '@/assets/Logos/signoz-brand-logo.svg';
 
 import { useCmdK } from '../../providers/cmdKProvider';
 import { routeConfig } from './config';
-import { buildNavUrl, getQueryString } from './helper';
+import { buildNavUrl, getNavItemHref, getQueryString } from './helper';
 import {
 	defaultMoreMenuItems,
 	getUserSettingsDropdownMenuItems,
@@ -760,6 +760,13 @@ function SideNav({ isPinned }: { isPinned: boolean }): JSX.Element {
 					showIcon
 					key={item.key || index}
 					item={item}
+					href={getNavItemHref(item.key, {
+						settingsKey: ROUTES.SETTINGS,
+						settingsRoute,
+						aiAssistantKey: aiAssistantMenuItem.key,
+						aiAssistantRouteTemplate: ROUTES.AI_ASSISTANT,
+						aiAssistantConversationId: aiAssistantActiveConversationId,
+					})}
 					isActive={activeMenuKey === item.key}
 					isDisabled={
 						isWorkspaceBlocked &&

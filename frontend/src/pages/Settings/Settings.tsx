@@ -5,7 +5,11 @@ import RouteTab from 'components/RouteTab';
 import { FeatureKeys } from 'constants/features';
 import ROUTES from 'constants/routes';
 import { routeConfig } from 'container/SideNav/config';
-import { buildNavUrl, getQueryString } from 'container/SideNav/helper';
+import {
+	buildNavUrl,
+	getNavItemHref,
+	getQueryString,
+} from 'container/SideNav/helper';
 import { settingsNavSections } from 'container/SideNav/menuItems';
 import NavItem from 'container/SideNav/NavItem/NavItem';
 import { SidebarItem } from 'container/SideNav/sideNav.types';
@@ -305,6 +309,7 @@ function SettingsPage(): JSX.Element {
 									<NavItem
 										key={item.key}
 										item={item}
+										href={getNavItemHref(item.key)}
 										isActive={isActiveNavItem(item.key as string)}
 										isDisabled={false}
 										showIcon={false}
