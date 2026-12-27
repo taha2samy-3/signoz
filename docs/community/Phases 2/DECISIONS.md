@@ -50,6 +50,31 @@ All notable decisions, tradeoffs, and verification results for Phase 2 are recor
   - Add a `go-test-postgres` job in `.github/workflows/community-ci.yaml` backed by a `postgres:16` service container setting `TEST_POSTGRES_DSN` to exercise `pkg/sqlstore/postgressqlstore` and `pkg/sqlschema/postgressqlschema`.
 - **Why:** PR #10 added PostgreSQL support with zero CI runs; doubling the integration suite matrix exposes real regressions while staying safely inside GitHub Actions concurrency/timeout limits.
 
+## D-008 — Render real `<AppLink>` anchors in `NavItem` (`#11862`)
+
+- **Date:** 2026-12-27
+- **Decision:** Add optional `href` to `frontend/src/container/SideNav/NavItem/NavItem.tsx` and pass resolved route paths from both callers (`SideNav.tsx`, `Settings.tsx`). Render `<AppLink>` when `href` is present and not disabled; intercept only plain left-clicks so `Ctrl/Cmd/Shift+Click`, middle-click, and right-click "Open in new tab" use the browser natively without double-opening tabs. Call `preventDefault()` + `stopPropagation()` on the pin button.
+- **Why:** Reuses the repo's existing `AppLink` wrapper (`react-router` v7, automatic `basename` support) and fixes navigation ergonomics and keyboard accessibility with minimal diff.
+
+## D-009 — Self-host `Work Sans`, `Space Mono`, and `Fira Code` via `public/fonts.css` (`#13910`)
+
+- **Date:** 2026-12-27
+- **Decision:** Remove Google Fonts CDN `<link>`/`@import` calls from `frontend/index.html` and `frontend/src/styles.scss`, and load the three existing `.ttf` files in `frontend/public/fonts/` through a new `frontend/public/fonts.css` referenced with relative `href="fonts.css"` in `index.html`.
+- **Why:** Zero new packages needed (the fonts are already committed in `public/fonts/` and used by `frontend/.storybook/public/storybook-fonts.css`), and loading via `public/fonts.css` resolves cleanly relative to `<base href="[[.BaseHref]]" />` on any custom base path in Vite production builds.
+
+## D-010 — Guard `contentEditable` elements in `useKeyboardHotkeys.tsx`
+
+- **Date:** 2026-12-27
+- **Decision:** Check `isContentEditable` and `closest('[contenteditable]:not([contenteditable="false"])')` before firing global hotkeys, and remove the dead `'cm-editor'` tag entry from `IGNORE_INPUTS` (CodeMirror is already guarded via `closest('.cm-editor')`).
+- **Why:** Prevents global navigation shortcuts from firing while typing inside rich/contenteditable fields while leaving existing editor guards intact.
+
+## D-011 — Add "Copy full value" button to collapsed long log values
+
+- **Date:** 2026-12-27
+- **Decision:** Reuse `useCopyToClipboard` from `react-use` inside `LogTextValue.tsx` to show a `Copy full value` / `Copied` button beside `Show all ... characters` whenever a value is collapsible. Clear the reset timer on unmount.
+- **Why:** Lets users copy large logs/JSON/stack traces without expanding hundreds of KB into the DOM.
+
 ## Verification log
 
-- Pending PR creation and CI run.
+- PR #11 (`bf4a1f4ba`) squash-merged into `community-plus`. Note: GitHub Actions did not emit check suites on PR #11 or the merge push (only `renovate-bot-taha-samy-3` queued), even though Actions is enabled and workflows are active.
+- PR for UI/UX Quick Wins (`feat/phase2-ui-quick-wins`): pending push and verification.
