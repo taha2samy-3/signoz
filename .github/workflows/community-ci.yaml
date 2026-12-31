@@ -128,6 +128,13 @@ jobs:
         env:
           TEST_POSTGRES_DSN: postgres://signoz:signoz_test_password@127.0.0.1:5432/signoz_test?sslmode=disable
         run: go test -race -v ./pkg/sqlstore/postgressqlstore ./pkg/sqlschema/postgressqlschema
+      - name: create a database from scratch
+        env:
+          SIGNOZ_SQLSTORE_PROVIDER: postgres
+          SIGNOZ_SQLSTORE_POSTGRES_DSN: postgres://signoz:signoz_test_password@127.0.0.1:5432/signoz_fresh?sslmode=disable
+        run: |
+          PGPASSWORD=signoz_test_password createdb -h 127.0.0.1 -U signoz signoz_fresh
+          go run ./cmd/community metastore migrate sync up
 
   go-generated:
     runs-on: ubuntu-latest
