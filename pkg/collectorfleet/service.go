@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/SigNoz/signoz/pkg/errors"
+	"github.com/SigNoz/signoz/pkg/querier"
 	"github.com/SigNoz/signoz/pkg/types"
 	"github.com/SigNoz/signoz/pkg/types/collectorfleettypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
@@ -26,10 +27,29 @@ type Service interface {
 	AuthenticateBearerToken(ctx context.Context, authHeader string) (*collectorfleettypes.CollectorCluster, error)
 	OpAMPHandler() http.Handler
 	OpAMPConnContext() server.ConnContext
+
+	SetQuerier(q querier.Querier)
+	SetSecretCipher(c *SecretCipher)
+
+	ListSources(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.GettableSource, error)
+	GetSource(ctx context.Context, orgID, id valuer.UUID) (*collectorfleettypes.GettableSource, error)
+	CreateSource(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PostableSource) (*collectorfleettypes.GettableSource, error)
+	UpdateSource(ctx context.Context, orgID, id valuer.UUID, req *collectorfleettypes.UpdatableSource) (*collectorfleettypes.GettableSource, error)
+	DeleteSource(ctx context.Context, orgID, id valuer.UUID) error
+	PreviewSource(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PreviewSourceRequest) *collectorfleettypes.PreviewSourceResponse
+	GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, window string) (*collectorfleettypes.SourceStatusResponse, error)
+
+	ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.GettableSecret, error)
+	CreateSecret(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PostableSecret) (*collectorfleettypes.GettableSecret, error)
+	ReplaceSecret(ctx context.Context, orgID, id valuer.UUID, req *collectorfleettypes.UpdatableSecret) (*collectorfleettypes.GettableSecret, error)
+	DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
+	FetchClusterSecrets(ctx context.Context, authHeader string) (*collectorfleettypes.ClusterSecretBundle, error)
 }
 
 type service struct {
 	store      Store
+	querier    querier.Querier
+	cipher     *SecretCipher
 	now        func() time.Time
 	staleAfter time.Duration
 
@@ -49,13 +69,27 @@ func sliceToExpr(values []string) any {
 }
 
 func NewService(store Store, logger opampCommon.Logger) Service {
+	cipher, _ := NewSecretCipherFromEnv()
 	return &service{
 		store:       store,
+		cipher:      cipher,
 		now:         func() time.Time { return time.Now().UTC() },
 		staleAfter:  collectorfleettypes.DefaultStaleAfter,
 		connections: make(map[string]map[opampTypes.Connection]string),
 		logger:      logger,
 	}
+}
+
+func (s *service) SetQuerier(q querier.Querier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.querier = q
+}
+
+func (s *service) SetSecretCipher(c *SecretCipher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cipher = c
 }
 
 func (s *service) CreateCluster(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PostableCluster) (*collectorfleettypes.GettableClusterWithToken, error) {

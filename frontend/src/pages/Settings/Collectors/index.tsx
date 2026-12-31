@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+	CollectorCluster,
+	CollectorSecret,
+	CollectorSource,
+	listClusters,
+	listSecrets,
+	listSources,
+} from 'api/collectors';
+import cx from 'classnames';
+
+import ClustersTab from './components/ClustersTab';
+import SecretsTab from './components/SecretsTab';
+import SourcesTab from './components/SourcesTab';
+
+import styles from './Collectors.module.scss';
+
+type CollectorsTabKey = 'sources' | 'clusters' | 'secrets';
+
+const TABS: Array<{ key: CollectorsTabKey; label: string }> = [
+	{ key: 'sources', label: 'Sources' },
+	{ key: 'clusters', label: 'Clusters' },
+	{ key: 'secrets', label: 'Secrets' },
+];
+
+function CollectorsPage(): JSX.Element {
+	const [activeTab, setActiveTab] = useState<CollectorsTabKey>('sources');
+	const [clusters, setClusters] = useState<CollectorCluster[]>([]);
+	const [sources, setSources] = useState<CollectorSource[]>([]);
+	const [secrets, setSecrets] = useState<CollectorSecret[]>([]);
+	const [error, setError] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	const loadAll = useCallback(async (): Promise<void> => {
+		setLoading(true);
+		setError(null);
+		try {
+			const [clusterList, sourceList, secretList] = await Promise.all([
+				listClusters(),
+				listSources(),
+				listSecrets(),
+			]);
+			setClusters(clusterList ?? []);
+			setSources(sourceList ?? []);
+			setSecrets(secretList ?? []);
+		} catch (err) {
+			setError(
+				err instanceof Error ? err.message : 'Failed to load collector settings.',
+			);
+		} finally {
+			setLoading(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		void loadAll();
+	}, [loadAll]);
+
+	return (
+		<div className={styles.page} data-testid="collectors-page">
+			<header className={styles.header}>
+				<h1 className={styles.title}>Collectors</h1>
+				<p className={styles.subtitle}>
+					Manage cluster collectors, Prometheus scrape sources, and secret values.
+				</p>
+			</header>
+
+			<div className={styles.tabs} role="tablist" aria-label="Collector sections">
+				{TABS.map((tab) => (
+					<button
+						key={tab.key}
+						type="button"
+						role="tab"
+						aria-selected={activeTab === tab.key}
+						className={cx(styles.tab, activeTab === tab.key && styles.tabActive)}
+						onClick={(): void => setActiveTab(tab.key)}
+					>
+						{tab.label}
+					</button>
+				))}
+			</div>
+
+			{error && (
+				<div className={styles.errorBox} role="alert">
+					{error}
+				</div>
+			)}
+
+			{loading ? (
+				<div className={styles.emptyState}>Loading collectors...</div>
+			) : (
+				<>
+					{activeTab === 'sources' && (
+						<SourcesTab
+							sources={sources}
+							clusters={clusters}
+							secrets={secrets}
+							onChanged={loadAll}
+						/>
+					)}
+					{activeTab === 'clusters' && (
+						<ClustersTab clusters={clusters} onChanged={loadAll} />
+					)}
+					{activeTab === 'secrets' && (
+						<SecretsTab secrets={secrets} onChanged={loadAll} />
+					)}
+				</>
+			)}
+		</div>
+	);
+}
+
+export default CollectorsPage;

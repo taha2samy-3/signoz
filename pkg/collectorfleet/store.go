@@ -24,6 +24,20 @@ type Store interface {
 	ListInstancesByClusters(ctx context.Context, clusterIDs []valuer.UUID) ([]collectorfleettypes.CollectorInstance, error)
 	UpsertInstance(ctx context.Context, update InstanceHeartbeat) error
 	MarkInstanceDisconnected(ctx context.Context, clusterID valuer.UUID, instanceUID string, at time.Time) error
+
+	CreateSource(ctx context.Context, source *collectorfleettypes.CollectorSource, clusterIDs []valuer.UUID) error
+	GetSource(ctx context.Context, orgID, id valuer.UUID) (*collectorfleettypes.CollectorSource, []valuer.UUID, error)
+	ListSources(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.CollectorSource, map[string][]string, error)
+	UpdateSource(ctx context.Context, source *collectorfleettypes.CollectorSource, clusterIDs []valuer.UUID) error
+	DeleteSource(ctx context.Context, orgID, id valuer.UUID) error
+	ListEnabledSourcesForCluster(ctx context.Context, clusterID valuer.UUID) ([]collectorfleettypes.CollectorSource, error)
+
+	CreateSecret(ctx context.Context, secret *collectorfleettypes.CollectorSecret) error
+	GetSecret(ctx context.Context, orgID, id valuer.UUID) (*collectorfleettypes.CollectorSecret, error)
+	GetSecretByName(ctx context.Context, orgID valuer.UUID, name string) (*collectorfleettypes.CollectorSecret, error)
+	ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.CollectorSecret, error)
+	UpdateSecretCiphertext(ctx context.Context, orgID, id valuer.UUID, ciphertext string, updatedAt time.Time) error
+	DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
 }
 
 type InstanceHeartbeat struct {
@@ -235,4 +249,185 @@ func (s *sqlStore) MarkInstanceDisconnected(ctx context.Context, clusterID value
 		Where("instance_uid = ?", instanceUID).
 		Exec(ctx)
 	return err
+}
+
+func (s *sqlStore) CreateSource(ctx context.Context, source *collectorfleettypes.CollectorSource, clusterIDs []valuer.UUID) error {
+	return s.sqlstore.RunInTxCtx(ctx, nil, func(txCtx context.Context) error {
+		db := s.sqlstore.BunDBCtx(txCtx)
+		if _, err := db.NewInsert().Model(source).Exec(txCtx); err != nil {
+			return s.sqlstore.WrapAlreadyExistsErrf(err, errors.CodeAlreadyExists, "collector source %q already exists", source.Name)
+		}
+		for _, cid := range clusterIDs {
+			link := &collectorfleettypes.CollectorSourceCluster{SourceID: source.ID, ClusterID: cid}
+			if _, err := db.NewInsert().Model(link).Exec(txCtx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *sqlStore) GetSource(ctx context.Context, orgID, id valuer.UUID) (*collectorfleettypes.CollectorSource, []valuer.UUID, error) {
+	src := new(collectorfleettypes.CollectorSource)
+	if err := s.sqlstore.BunDB().NewSelect().Model(src).Where("org_id = ?", orgID).Where("id = ?", id).Scan(ctx); err != nil {
+		return nil, nil, s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "collector source %q not found", id.StringValue())
+	}
+	var links []collectorfleettypes.CollectorSourceCluster
+	if err := s.sqlstore.BunDB().NewSelect().Model(&links).Where("source_id = ?", id).Scan(ctx); err != nil {
+		return nil, nil, err
+	}
+	clusterIDs := make([]valuer.UUID, len(links))
+	for i, l := range links {
+		clusterIDs[i] = l.ClusterID
+	}
+	return src, clusterIDs, nil
+}
+
+func (s *sqlStore) ListSources(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.CollectorSource, map[string][]string, error) {
+	var sources []collectorfleettypes.CollectorSource
+	if err := s.sqlstore.BunDB().NewSelect().Model(&sources).Where("org_id = ?", orgID).OrderExpr("created_at ASC, name ASC").Scan(ctx); err != nil {
+		return nil, nil, err
+	}
+	linksMap := make(map[string][]string, len(sources))
+	if len(sources) == 0 {
+		return sources, linksMap, nil
+	}
+	ids := make([]string, len(sources))
+	for i, src := range sources {
+		ids[i] = src.ID.StringValue()
+	}
+	var links []collectorfleettypes.CollectorSourceCluster
+	if err := s.sqlstore.BunDB().NewSelect().Model(&links).Where("source_id IN (?)", sliceToExpr(ids)).Scan(ctx); err != nil {
+		return nil, nil, err
+	}
+	for _, l := range links {
+		k := l.SourceID.StringValue()
+		linksMap[k] = append(linksMap[k], l.ClusterID.StringValue())
+	}
+	return sources, linksMap, nil
+}
+
+func (s *sqlStore) UpdateSource(ctx context.Context, source *collectorfleettypes.CollectorSource, clusterIDs []valuer.UUID) error {
+	return s.sqlstore.RunInTxCtx(ctx, nil, func(txCtx context.Context) error {
+		db := s.sqlstore.BunDBCtx(txCtx)
+		res, err := db.NewUpdate().
+			Model(source).
+			Column("name", "spec", "enabled", "updated_at").
+			Where("org_id = ?", source.OrgID).
+			Where("id = ?", source.ID).
+			Exec(txCtx)
+		if err != nil {
+			return s.sqlstore.WrapAlreadyExistsErrf(err, errors.CodeAlreadyExists, "collector source %q already exists", source.Name)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return errors.NewNotFoundf(errors.CodeNotFound, "collector source %q not found", source.ID.StringValue())
+		}
+		if _, err := db.NewDelete().Model((*collectorfleettypes.CollectorSourceCluster)(nil)).Where("source_id = ?", source.ID).Exec(txCtx); err != nil {
+			return err
+		}
+		for _, cid := range clusterIDs {
+			link := &collectorfleettypes.CollectorSourceCluster{SourceID: source.ID, ClusterID: cid}
+			if _, err := db.NewInsert().Model(link).Exec(txCtx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *sqlStore) DeleteSource(ctx context.Context, orgID, id valuer.UUID) error {
+	return s.sqlstore.RunInTxCtx(ctx, nil, func(txCtx context.Context) error {
+		db := s.sqlstore.BunDBCtx(txCtx)
+		existing := new(collectorfleettypes.CollectorSource)
+		if err := db.NewSelect().Model(existing).Where("org_id = ?", orgID).Where("id = ?", id).Scan(txCtx); err != nil {
+			return s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "collector source %q not found", id.StringValue())
+		}
+		if _, err := db.NewDelete().Model((*collectorfleettypes.CollectorSourceCluster)(nil)).Where("source_id = ?", id).Exec(txCtx); err != nil {
+			return err
+		}
+		_, err := db.NewDelete().Model((*collectorfleettypes.CollectorSource)(nil)).Where("org_id = ?", orgID).Where("id = ?", id).Exec(txCtx)
+		return err
+	})
+}
+
+func (s *sqlStore) ListEnabledSourcesForCluster(ctx context.Context, clusterID valuer.UUID) ([]collectorfleettypes.CollectorSource, error) {
+	var links []collectorfleettypes.CollectorSourceCluster
+	if err := s.sqlstore.BunDB().NewSelect().Model(&links).Where("cluster_id = ?", clusterID).Scan(ctx); err != nil {
+		return nil, err
+	}
+	if len(links) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(links))
+	for i, l := range links {
+		ids[i] = l.SourceID.StringValue()
+	}
+	var sources []collectorfleettypes.CollectorSource
+	if err := s.sqlstore.BunDB().NewSelect().Model(&sources).Where("id IN (?)", sliceToExpr(ids)).Where("enabled = ?", true).Scan(ctx); err != nil {
+		return nil, err
+	}
+	return sources, nil
+}
+
+func (s *sqlStore) CreateSecret(ctx context.Context, secret *collectorfleettypes.CollectorSecret) error {
+	if _, err := s.sqlstore.BunDB().NewInsert().Model(secret).Exec(ctx); err != nil {
+		return s.sqlstore.WrapAlreadyExistsErrf(err, errors.CodeAlreadyExists, "collector secret %q already exists", secret.Name)
+	}
+	return nil
+}
+
+func (s *sqlStore) GetSecret(ctx context.Context, orgID, id valuer.UUID) (*collectorfleettypes.CollectorSecret, error) {
+	sec := new(collectorfleettypes.CollectorSecret)
+	if err := s.sqlstore.BunDB().NewSelect().Model(sec).Where("org_id = ?", orgID).Where("id = ?", id).Scan(ctx); err != nil {
+		return nil, s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "collector secret %q not found", id.StringValue())
+	}
+	return sec, nil
+}
+
+func (s *sqlStore) GetSecretByName(ctx context.Context, orgID valuer.UUID, name string) (*collectorfleettypes.CollectorSecret, error) {
+	sec := new(collectorfleettypes.CollectorSecret)
+	if err := s.sqlstore.BunDB().NewSelect().Model(sec).Where("org_id = ?", orgID).Where("name = ?", name).Scan(ctx); err != nil {
+		return nil, s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "collector secret %q not found", name)
+	}
+	return sec, nil
+}
+
+func (s *sqlStore) ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.CollectorSecret, error) {
+	var secrets []collectorfleettypes.CollectorSecret
+	if err := s.sqlstore.BunDB().NewSelect().Model(&secrets).Where("org_id = ?", orgID).OrderExpr("created_at ASC, name ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	return secrets, nil
+}
+
+func (s *sqlStore) UpdateSecretCiphertext(ctx context.Context, orgID, id valuer.UUID, ciphertext string, updatedAt time.Time) error {
+	res, err := s.sqlstore.BunDB().NewUpdate().
+		Model((*collectorfleettypes.CollectorSecret)(nil)).
+		Set("ciphertext = ?", ciphertext).
+		Set("updated_at = ?", updatedAt).
+		Where("org_id = ?", orgID).
+		Where("id = ?", id).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return errors.NewNotFoundf(errors.CodeNotFound, "collector secret %q not found", id.StringValue())
+	}
+	return nil
+}
+
+func (s *sqlStore) DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error {
+	res, err := s.sqlstore.BunDB().NewDelete().
+		Model((*collectorfleettypes.CollectorSecret)(nil)).
+		Where("org_id = ?", orgID).
+		Where("id = ?", id).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return errors.NewNotFoundf(errors.CodeNotFound, "collector secret %q not found", id.StringValue())
+	}
+	return nil
 }

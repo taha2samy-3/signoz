@@ -118,5 +118,198 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 		return err
 	}
 
+	if err := router.Handle("/api/v1/collectors/sources", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ListSources),
+		handler.OpenAPIDef{
+			ID:                  "ListCollectorSources",
+			Tags:                []string{"collectors"},
+			Summary:             "List collector sources",
+			Description:         "Returns configured scrape sources and their generated YAML.",
+			Response:            new([]collectorfleettypes.GettableSource),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodGet).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.CreateSource),
+		handler.OpenAPIDef{
+			ID:                  "CreateCollectorSource",
+			Tags:                []string{"collectors"},
+			Summary:             "Create collector source",
+			Description:         "Creates a Prometheus scrape source linked to clusters.",
+			Request:             new(collectorfleettypes.PostableSource),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.GettableSource),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusCreated,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusConflict, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources/preview", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.PreviewSource),
+		handler.OpenAPIDef{
+			ID:                  "PreviewCollectorSource",
+			Tags:                []string{"collectors"},
+			Summary:             "Preview collector source YAML",
+			Description:         "Validates a source and returns generated collector YAML without saving.",
+			Request:             new(collectorfleettypes.PreviewSourceRequest),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.PreviewSourceResponse),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources/{id}", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.GetSource),
+		handler.OpenAPIDef{
+			ID:                  "GetCollectorSource",
+			Tags:                []string{"collectors"},
+			Summary:             "Get collector source",
+			Description:         "Returns one scrape source by id.",
+			Response:            new(collectorfleettypes.GettableSource),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodGet).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources/{id}", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.UpdateSource),
+		handler.OpenAPIDef{
+			ID:                  "UpdateCollectorSource",
+			Tags:                []string{"collectors"},
+			Summary:             "Update collector source",
+			Description:         "Updates a scrape source and its assigned clusters.",
+			Request:             new(collectorfleettypes.UpdatableSource),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.GettableSource),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPut).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources/{id}", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.DeleteSource),
+		handler.OpenAPIDef{
+			ID:                "DeleteCollectorSource",
+			Tags:              []string{"collectors"},
+			Summary:           "Delete collector source",
+			Description:       "Deletes a scrape source and its cluster links.",
+			SuccessStatusCode: http.StatusNoContent,
+			ErrorStatusCodes:  []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:   []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodDelete).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/sources/{id}/status", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.GetSourceStatus),
+		handler.OpenAPIDef{
+			ID:                  "GetCollectorSourceStatus",
+			Tags:                []string{"collectors"},
+			Summary:             "Check collector source scrape status and values",
+			Description:         "Queries up, scrape_duration_seconds, scrape_samples_scraped, and sample metric values for the source job.",
+			Response:            new(collectorfleettypes.SourceStatusResponse),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodGet).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/secrets", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ListSecrets),
+		handler.OpenAPIDef{
+			ID:                  "ListCollectorSecrets",
+			Tags:                []string{"collectors"},
+			Summary:             "List collector secrets",
+			Description:         "Returns secret names, kinds, file paths, and referencing sources. Values are never returned.",
+			Response:            new([]collectorfleettypes.GettableSecret),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodGet).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/secrets", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.CreateSecret),
+		handler.OpenAPIDef{
+			ID:                  "CreateCollectorSecret",
+			Tags:                []string{"collectors"},
+			Summary:             "Create collector secret",
+			Description:         "Stores an encrypted UI secret or a Kubernetes Secret file reference. Values are never returned.",
+			Request:             new(collectorfleettypes.PostableSecret),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.GettableSecret),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusCreated,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusConflict, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/secrets/{id}", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ReplaceSecret),
+		handler.OpenAPIDef{
+			ID:                  "ReplaceCollectorSecret",
+			Tags:                []string{"collectors"},
+			Summary:             "Replace collector secret value",
+			Description:         "Replaces the encrypted value of a UI secret without returning it.",
+			Request:             new(collectorfleettypes.UpdatableSecret),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.GettableSecret),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPut).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/secrets/{id}", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.DeleteSecret),
+		handler.OpenAPIDef{
+			ID:                "DeleteCollectorSecret",
+			Tags:              []string{"collectors"},
+			Summary:           "Delete collector secret",
+			Description:       "Deletes a secret that is not referenced by any source.",
+			SuccessStatusCode: http.StatusNoContent,
+			ErrorStatusCodes:  []int{http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusForbidden},
+			SecuritySchemes:   []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodDelete).GetError(); err != nil {
+		return err
+	}
+
 	return nil
 }

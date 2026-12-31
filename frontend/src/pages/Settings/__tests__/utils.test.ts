@@ -97,4 +97,16 @@ describe('getRoutes for an unblocked workspace', () => {
 			expect(routeKeys(role as ROLES, false)).toContain(ROUTES.ORG_SETTINGS);
 		},
 	);
+
+	it('shows Collectors only to admins', () => {
+		expect(routeKeys(USER_ROLES.ADMIN as ROLES, false)).toContain(
+			ROUTES.COLLECTORS,
+		);
+		expect(routeKeys(USER_ROLES.EDITOR as ROLES, false)).not.toContain(
+			ROUTES.COLLECTORS,
+		);
+		expect(routeKeys(USER_ROLES.VIEWER as ROLES, false)).not.toContain(
+			ROUTES.COLLECTORS,
+		);
+	});
 });

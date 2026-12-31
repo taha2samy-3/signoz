@@ -238,6 +238,13 @@ export const settingsNavSections: SettingsNavSection[] = [
 				isEnabled: false,
 				itemKey: 'ai-connectors',
 			},
+			{
+				key: ROUTES.COLLECTORS,
+				label: 'Collectors',
+				icon: <HardDrive size={16} />,
+				isEnabled: false,
+				itemKey: 'collectors',
+			},
 		],
 	},
 

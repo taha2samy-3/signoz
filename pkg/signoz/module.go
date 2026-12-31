@@ -144,6 +144,7 @@ func NewModules(
 	ruleStore := sqlrulestore.NewRuleStore(sqlstore, queryParser, providerSettings)
 	totpModule := impltotp.NewModule(providerSettings, impltotp.NewStore(sqlstore), userGetter)
 	collectorFleetService := collectorfleet.NewService(collectorfleet.NewStore(sqlstore), collectorfleet.NewSlogLogger(providerSettings.Logger))
+	collectorFleetService.SetQuerier(querier)
 	authDomainModule := implauthdomain.NewModule(implauthdomain.NewStore(sqlstore), authNs, authz)
 
 	return Modules{

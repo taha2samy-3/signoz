@@ -396,14 +396,21 @@ func newProvider(
 		// Bypass router middleware (IdentN, Timeout, Audit) and gzip compression so OpAMP
 		// WebSockets authenticate solely via cluster bearer tokens and stay open.
 		opampPath := "/api/v1/collectors/opamp"
+		secretsPath := "/api/v1/collectors/opamp/secrets"
 		if routePrefix != "" {
 			opampPath = routePrefix + opampPath
+			secretsPath = routePrefix + secretsPath
 		}
 		baseHandler := httpHandler
 		svc := provider.collectorFleetService
+		fleetHandler := provider.collectorFleetHandler
 		httpHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if req.URL.Path == opampPath {
 				svc.OpAMPHandler().ServeHTTP(w, req)
+				return
+			}
+			if req.URL.Path == secretsPath && req.Method == http.MethodGet && fleetHandler != nil {
+				fleetHandler.FetchClusterSecrets(w, req)
 				return
 			}
 			baseHandler.ServeHTTP(w, req)

@@ -192,7 +192,11 @@ function SettingsPage(): JSX.Element {
 			updatedItems = updatedItems.map((item) => ({
 				...item,
 				isEnabled:
-					item.key === ROUTES.AI_CONNECTORS ? isAIAssistantEnabled : item.isEnabled,
+					item.key === ROUTES.AI_CONNECTORS
+						? isAIAssistantEnabled
+						: item.key === ROUTES.COLLECTORS
+						? isAdmin
+						: item.isEnabled,
 			}));
 
 			return updatedItems;

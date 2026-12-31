@@ -20,6 +20,20 @@ type Handler interface {
 	UpdateCluster(http.ResponseWriter, *http.Request)
 	DeleteCluster(http.ResponseWriter, *http.Request)
 	RotateClusterToken(http.ResponseWriter, *http.Request)
+
+	ListSources(http.ResponseWriter, *http.Request)
+	GetSource(http.ResponseWriter, *http.Request)
+	CreateSource(http.ResponseWriter, *http.Request)
+	UpdateSource(http.ResponseWriter, *http.Request)
+	DeleteSource(http.ResponseWriter, *http.Request)
+	PreviewSource(http.ResponseWriter, *http.Request)
+	GetSourceStatus(http.ResponseWriter, *http.Request)
+
+	ListSecrets(http.ResponseWriter, *http.Request)
+	CreateSecret(http.ResponseWriter, *http.Request)
+	ReplaceSecret(http.ResponseWriter, *http.Request)
+	DeleteSecret(http.ResponseWriter, *http.Request)
+	FetchClusterSecrets(http.ResponseWriter, *http.Request)
 }
 
 type handler struct {
@@ -141,6 +155,215 @@ func (h *handler) RotateClusterToken(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Cache-Control", "no-store")
 	render.Success(rw, http.StatusOK, rotated)
+}
+
+func (h *handler) ListSources(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, err := orgIDFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	sources, err := h.service.ListSources(ctx, orgID)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusOK, sources)
+}
+
+func (h *handler) GetSource(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	src, err := h.service.GetSource(ctx, orgID, id)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusOK, src)
+}
+
+func (h *handler) CreateSource(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, err := orgIDFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.PostableSource)
+	if err := binding.JSON.BindBody(r.Body, req); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	created, err := h.service.CreateSource(ctx, orgID, req)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusCreated, created)
+}
+
+func (h *handler) UpdateSource(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.UpdatableSource)
+	if err := binding.JSON.BindBody(r.Body, req); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	updated, err := h.service.UpdateSource(ctx, orgID, id, req)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusOK, updated)
+}
+
+func (h *handler) DeleteSource(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	if err := h.service.DeleteSource(ctx, orgID, id); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusNoContent, nil)
+}
+
+func (h *handler) PreviewSource(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, err := orgIDFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.PreviewSourceRequest)
+	if err := binding.JSON.BindBody(r.Body, req); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	preview := h.service.PreviewSource(ctx, orgID, req)
+	render.Success(rw, http.StatusOK, preview)
+}
+
+func (h *handler) GetSourceStatus(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	status, err := h.service.GetSourceStatus(ctx, orgID, id, r.URL.Query().Get("window"))
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusOK, status)
+}
+
+func (h *handler) ListSecrets(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, err := orgIDFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	secrets, err := h.service.ListSecrets(ctx, orgID)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusOK, secrets)
+}
+
+func (h *handler) CreateSecret(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, err := orgIDFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.PostableSecret)
+	if err := binding.JSON.BindBody(r.Body, req); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	created, err := h.service.CreateSecret(ctx, orgID, req)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	rw.Header().Set("Cache-Control", "no-store")
+	render.Success(rw, http.StatusCreated, created)
+}
+
+func (h *handler) ReplaceSecret(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.UpdatableSecret)
+	if err := binding.JSON.BindBody(r.Body, req); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	updated, err := h.service.ReplaceSecret(ctx, orgID, id, req)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	rw.Header().Set("Cache-Control", "no-store")
+	render.Success(rw, http.StatusOK, updated)
+}
+
+func (h *handler) DeleteSecret(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	orgID, id, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	if err := h.service.DeleteSecret(ctx, orgID, id); err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusNoContent, nil)
+}
+
+func (h *handler) FetchClusterSecrets(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	bundle, err := h.service.FetchClusterSecrets(ctx, r.Header.Get("Authorization"))
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	rw.Header().Set("Cache-Control", "no-store")
+	render.Success(rw, http.StatusOK, bundle)
 }
 
 func orgIDFromContext(ctx context.Context) (valuer.UUID, error) {
