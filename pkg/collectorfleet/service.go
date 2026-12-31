@@ -40,6 +40,8 @@ type Service interface {
 	DeleteSource(ctx context.Context, orgID, id valuer.UUID) error
 	PreviewSource(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PreviewSourceRequest) *collectorfleettypes.PreviewSourceResponse
 	GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, window, cluster string) (*collectorfleettypes.SourceStatusResponse, error)
+	PreviewMetricsRules(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.MetricPreviewRequest) (*collectorfleettypes.MetricPreviewResponse, error)
+	PreviewTracesRules(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.TracePreviewRequest) (*collectorfleettypes.TracePreviewResponse, error)
 
 	ApplyClusterConfig(ctx context.Context, orgID valuer.UUID, userID string, clusterID valuer.UUID) (*collectorfleettypes.GettableConfigVersion, error)
 	ListClusterVersions(ctx context.Context, orgID, clusterID valuer.UUID) ([]collectorfleettypes.GettableConfigVersion, error)

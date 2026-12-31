@@ -75,7 +75,22 @@ export interface PreviewSourceResponse {
 	errors?: string[];
 }
 
+export type ConfigVersionState = 'pending' | 'sent' | 'applied' | 'failed';
+
+export interface CollectorConfigVersion {
+	id: string;
+	clusterId: string;
+	version: number;
+	yaml?: string;
+	hash: string;
+	state: ConfigVersionState;
+	createdBy: string;
+	createdAt: string;
+	updatedAt: string;
+}
+
 export interface TargetScrapeStatus {
+	cluster?: string;
 	instance: string;
 	state: TargetState;
 	up?: boolean;
@@ -85,6 +100,7 @@ export interface TargetScrapeStatus {
 }
 
 export interface SampleMetricPoint {
+	cluster?: string;
 	name: string;
 	value: number;
 	labels?: Record<string, string>;
@@ -175,12 +191,156 @@ export const previewSource = async (input: {
 }): Promise<PreviewSourceResponse> =>
 	unwrap(await axios.post('/collectors/sources/preview', input));
 
+export type MetricRuleType =
+	| 'drop_metric'
+	| 'keep_metric'
+	| 'drop_label'
+	| 'keep_label'
+	| 'rename_label'
+	| 'set_label';
+
+export interface MetricSample {
+	name: string;
+	labels?: Record<string, string>;
+	value: number;
+	timestamp?: string;
+}
+
+export interface MetricProcessingRule {
+	type: MetricRuleType;
+	match?: string;
+	label?: string;
+	target?: string;
+	value?: string;
+}
+
+export interface MetricPreviewRequest {
+	window?: SourceStatusWindow;
+	limit?: number;
+	metricName?: string;
+	jobName?: string;
+	clusterName?: string;
+	samples?: MetricSample[];
+	rules: MetricProcessingRule[];
+}
+
+export interface MetricSampleDiff {
+	before: MetricSample;
+	after?: MetricSample;
+	dropped: boolean;
+	changes?: string[];
+}
+
+export interface MetricPreviewResponse {
+	sampleSource: 'live' | 'provided';
+	beforeCount: number;
+	afterCount: number;
+	droppedCount: number;
+	uniqueSeriesBefore: number;
+	uniqueSeriesAfter: number;
+	reductionPercent: number;
+	diffs: MetricSampleDiff[];
+	generatedYaml?: string;
+	error?: string;
+}
+
+export type TraceRuleType =
+	| 'drop_span'
+	| 'keep_span'
+	| 'set_attribute'
+	| 'remove_attribute'
+	| 'rename_attribute'
+	| 'redact_attribute'
+	| 'tail_sample';
+
+export interface TraceSampleSpan {
+	traceId: string;
+	spanId: string;
+	serviceName: string;
+	name: string;
+	kind?: string;
+	durationMs: number;
+	statusCode: string;
+	attributes?: Record<string, unknown>;
+	timestamp?: string;
+}
+
+export interface TraceProcessingRule {
+	type: TraceRuleType;
+	service?: string;
+	nameMatch?: string;
+	key?: string;
+	target?: string;
+	value?: string;
+	keepErrors?: boolean;
+	minDurationMs?: number;
+	samplePercent?: number;
+}
+
+export interface TracePreviewRequest {
+	window?: SourceStatusWindow;
+	limit?: number;
+	service?: string;
+	filter?: string;
+	spans?: TraceSampleSpan[];
+	rules: TraceProcessingRule[];
+}
+
+export interface TraceSpanDiff {
+	before: TraceSampleSpan;
+	after?: TraceSampleSpan;
+	dropped: boolean;
+	reason?: string;
+	changes?: string[];
+}
+
+export interface TracePreviewResponse {
+	sampleSource: 'live' | 'provided';
+	beforeCount: number;
+	afterCount: number;
+	droppedCount: number;
+	reductionPercent: number;
+	diffs: TraceSpanDiff[];
+	generatedYaml?: string;
+	notes?: string[];
+	error?: string;
+}
+
+export const applyClusterConfig = async (
+	id: string,
+): Promise<CollectorConfigVersion> =>
+	unwrap(await axios.post(`/collectors/clusters/${id}/apply`));
+
+export const listClusterVersions = async (
+	id: string,
+): Promise<CollectorConfigVersion[]> =>
+	unwrap(await axios.get(`/collectors/clusters/${id}/versions`));
+
+export const restoreClusterVersion = async (
+	id: string,
+	version: number,
+): Promise<CollectorConfigVersion> =>
+	unwrap(await axios.post(`/collectors/clusters/${id}/versions`, { version }));
+
+export const previewMetricsRules = async (
+	input: MetricPreviewRequest,
+): Promise<MetricPreviewResponse> =>
+	unwrap(await axios.post('/collectors/preview/metrics', input));
+
+export const previewTracesRules = async (
+	input: TracePreviewRequest,
+): Promise<TracePreviewResponse> =>
+	unwrap(await axios.post('/collectors/preview/traces', input));
+
 export const getSourceStatus = async (
 	id: string,
 	window: SourceStatusWindow = '15m',
+	cluster?: string,
 ): Promise<SourceStatusResponse> =>
 	unwrap(
-		await axios.get(`/collectors/sources/${id}/status`, { params: { window } }),
+		await axios.get(`/collectors/sources/${id}/status`, {
+			params: cluster ? { window, cluster } : { window },
+		}),
 	);
 
 export const listSecrets = async (): Promise<CollectorSecret[]> =>

@@ -10,15 +10,17 @@ import {
 import cx from 'classnames';
 
 import ClustersTab from './components/ClustersTab';
+import ProcessingTab from './components/ProcessingTab';
 import SecretsTab from './components/SecretsTab';
 import SourcesTab from './components/SourcesTab';
 
 import styles from './Collectors.module.scss';
 
-type CollectorsTabKey = 'sources' | 'clusters' | 'secrets';
+type CollectorsTabKey = 'sources' | 'processing' | 'clusters' | 'secrets';
 
 const TABS: Array<{ key: CollectorsTabKey; label: string }> = [
 	{ key: 'sources', label: 'Sources' },
+	{ key: 'processing', label: 'Processing' },
 	{ key: 'clusters', label: 'Clusters' },
 	{ key: 'secrets', label: 'Secrets' },
 ];
@@ -98,6 +100,7 @@ function CollectorsPage(): JSX.Element {
 							onChanged={loadAll}
 						/>
 					)}
+					{activeTab === 'processing' && <ProcessingTab />}
 					{activeTab === 'clusters' && (
 						<ClustersTab clusters={clusters} onChanged={loadAll} />
 					)}

@@ -67,6 +67,9 @@ function SourcesTab({
 	const [windowById, setWindowById] = useState<
 		Record<string, SourceStatusWindow>
 	>({});
+	const [clusterFilterById, setClusterFilterById] = useState<
+		Record<string, string>
+	>({});
 	const [copiedId, setCopiedId] = useState<string | null>(null);
 
 	const [showForm, setShowForm] = useState(false);
@@ -89,10 +92,18 @@ function SourcesTab({
 	const [saving, setSaving] = useState(false);
 
 	const checkStatus = useCallback(
-		async (sourceId: string, win: SourceStatusWindow): Promise<void> => {
+		async (
+			sourceId: string,
+			win: SourceStatusWindow,
+			cluster?: string,
+		): Promise<void> => {
 			setStatusLoadingId(sourceId);
 			try {
-				const res = await getSourceStatus(sourceId, win);
+				const res = await getSourceStatus(
+					sourceId,
+					win,
+					cluster?.trim() || undefined,
+				);
 				setStatusById((prev) => ({ ...prev, [sourceId]: res }));
 			} finally {
 				setStatusLoadingId((prev) => (prev === sourceId ? null : prev));
@@ -124,7 +135,7 @@ function SourcesTab({
 		nextWindow: SourceStatusWindow,
 	): void => {
 		setWindowById((prev) => ({ ...prev, [sourceId]: nextWindow }));
-		void checkStatus(sourceId, nextWindow);
+		void checkStatus(sourceId, nextWindow, clusterFilterById[sourceId]);
 	};
 
 	const buildSpec = () => ({
@@ -630,6 +641,19 @@ function SourcesTab({
 																	: `Scrape check for job "${src.name}" (${activeWindow})`}
 															</span>
 															<div className={styles.toolbarActions}>
+																<input
+																	type="text"
+																	className={styles.filterInput}
+																	aria-label={`Cluster filter for ${src.name}`}
+																	placeholder="Filter cluster"
+																	value={clusterFilterById[src.id] ?? ''}
+																	onChange={(e): void =>
+																		setClusterFilterById((prev) => ({
+																			...prev,
+																			[src.id]: e.target.value,
+																		}))
+																	}
+																/>
 																<div className={styles.windowGroup} role="group">
 																	{WINDOWS.map((win) => (
 																		<button
@@ -651,7 +675,11 @@ function SourcesTab({
 																	size="sm"
 																	disabled={statusLoadingId === src.id}
 																	onClick={(): void => {
-																		void checkStatus(src.id, activeWindow);
+																		void checkStatus(
+																			src.id,
+																			activeWindow,
+																			clusterFilterById[src.id],
+																		);
 																	}}
 																>
 																	<RefreshCw size={12} />
@@ -686,6 +714,9 @@ function SourcesTab({
 																			<table className={styles.table}>
 																				<thead>
 																					<tr>
+																						{status.targets.some((t) => Boolean(t.cluster)) && (
+																							<th>Cluster</th>
+																						)}
 																						<th>Instance</th>
 																						<th>State</th>
 																						<th>Samples</th>
@@ -695,7 +726,14 @@ function SourcesTab({
 																				</thead>
 																				<tbody>
 																					{status.targets.map((target) => (
-																						<tr key={target.instance}>
+																						<tr
+																							key={`${target.cluster ?? ''}:${target.instance}`}
+																						>
+																							{status.targets.some((t) => Boolean(t.cluster)) && (
+																								<td className={styles.mono}>
+																									{target.cluster || '-'}
+																								</td>
+																							)}
 																							<td className={styles.mono}>{target.instance}</td>
 																							<td>
 																								<span

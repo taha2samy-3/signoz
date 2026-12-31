@@ -322,6 +322,44 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 		return err
 	}
 
+	if err := router.Handle("/api/v1/collectors/preview/metrics", handler.New(
+		provider.authzMiddleware.ViewAccess(provider.withCollectorYAMLVisibility(provider.collectorFleetHandler.PreviewMetricsRules)),
+		handler.OpenAPIDef{
+			ID:                  "PreviewCollectorMetricRules",
+			Tags:                []string{"collectors"},
+			Summary:             "Preview metric processing rules against sample series",
+			Description:         "Read-only simulation of drop/keep/label rules against live or provided metric samples. YAML is omitted for viewers.",
+			Request:             new(collectorfleettypes.MetricPreviewRequest),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.MetricPreviewResponse),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/preview/traces", handler.New(
+		provider.authzMiddleware.ViewAccess(provider.withCollectorYAMLVisibility(provider.collectorFleetHandler.PreviewTracesRules)),
+		handler.OpenAPIDef{
+			ID:                  "PreviewCollectorTraceRules",
+			Tags:                []string{"collectors"},
+			Summary:             "Preview trace processing rules against sample spans",
+			Description:         "Read-only simulation of span filter, attribute, redaction, and tail sampling rules against live or provided spans. YAML is omitted for viewers.",
+			Request:             new(collectorfleettypes.TracePreviewRequest),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.TracePreviewResponse),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
 	if err := router.Handle("/api/v1/collectors/secrets", handler.New(
 		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ListSecrets),
 		handler.OpenAPIDef{

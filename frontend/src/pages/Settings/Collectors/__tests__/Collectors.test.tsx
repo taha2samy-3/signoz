@@ -104,7 +104,7 @@ describe('CollectorsPage', () => {
 
 		fireEvent.click(screen.getByRole('button', { name: '6h' }));
 		await waitFor(() => {
-			expect(mockApi.getSourceStatus).toHaveBeenCalledWith('s1', '6h');
+			expect(mockApi.getSourceStatus).toHaveBeenCalledWith('s1', '6h', undefined);
 		});
 	});
 
@@ -173,5 +173,42 @@ describe('CollectorsPage', () => {
 
 		fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 		expect(screen.queryByTestId('cluster-token-notice')).not.toBeInTheDocument();
+	});
+
+	it('applies cluster config, shows versions, and restores an earlier version', async () => {
+		const v1: collectorsApi.CollectorConfigVersion = {
+			id: 'v1',
+			clusterId: 'c1',
+			version: 1,
+			yaml: 'receivers:\n  prometheus: {}\n',
+			hash: 'abc123',
+			state: 'applied',
+			createdBy: 'admin',
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		};
+		mockApi.applyClusterConfig.mockResolvedValue(v1);
+		mockApi.listClusterVersions.mockResolvedValue([v1]);
+		mockApi.restoreClusterVersion.mockResolvedValue({
+			...v1,
+			id: 'v2',
+			version: 2,
+			state: 'sent',
+		});
+
+		render(<CollectorsPage />);
+		fireEvent.click(await screen.findByRole('tab', { name: 'Clusters' }));
+		fireEvent.click(await screen.findByRole('button', { name: 'Apply changes' }));
+
+		await waitFor(() => {
+			expect(mockApi.applyClusterConfig).toHaveBeenCalledWith('c1');
+		});
+		expect(await screen.findByText('v1')).toBeInTheDocument();
+		expect(screen.getByText('applied')).toBeInTheDocument();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Restore v1' }));
+		await waitFor(() => {
+			expect(mockApi.restoreClusterVersion).toHaveBeenCalledWith('c1', 1);
+		});
 	});
 });

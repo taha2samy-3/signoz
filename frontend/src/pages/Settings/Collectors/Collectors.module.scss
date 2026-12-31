@@ -363,3 +363,78 @@
 	justify-content: space-between;
 	margin-bottom: 6px;
 }
+
+.inlineLink {
+	font-size: 13px;
+	color: var(--accent-primary);
+	text-decoration: none;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.summaryBar {
+	padding: 10px 12px;
+	border: 1px solid var(--l1-border);
+	border-radius: 6px;
+	background: var(--l2-background);
+	color: var(--l1-foreground);
+	font-family: 'Space Mono', 'Fira Code', monospace;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.noteBox {
+	padding: 8px 12px;
+	border: 1px solid var(--l1-border);
+	border-radius: 6px;
+	background: var(--l1-background);
+	color: var(--l2-foreground);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.ruleList {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ruleRow {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+	gap: 10px;
+	align-items: end;
+	padding: 12px;
+	border: 1px solid var(--l1-border);
+	border-radius: 6px;
+	background: var(--l1-background);
+
+	@media (max-width: 860px) {
+		grid-template-columns: 1fr;
+	}
+}
+
+.diffDropped {
+	color: var(--accent-cherry);
+}
+
+.diffKept {
+	color: var(--accent-forest);
+}
+
+.filterInput {
+	width: 160px;
+	padding: 4px 8px;
+	font-size: 12px;
+	color: var(--l1-foreground);
+	background: var(--l1-background);
+	border: 1px solid var(--l1-border);
+	border-radius: 6px;
+
+	&:focus-visible {
+		outline: 2px solid var(--accent-primary);
+		outline-offset: 1px;
+	}
+}
