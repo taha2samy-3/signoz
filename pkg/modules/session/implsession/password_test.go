@@ -38,7 +38,7 @@ func TestCreateSessionByEmailPassword_TOTP(t *testing.T) {
 	}
 
 	mockTokenizer := tokenizertest.NewMockTokenizer(t)
-	mockTokenizer.On("CreateToken", mock.Anything, mock.Anything, mock.Anything).Return(new(authtypes.Token), nil)
+	mockTokenizer.On("CreateToken", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(new(authtypes.Token), nil)
 	mockTokenizer.On("Config").Return(tokenizer.Config{})
 
 	handler := NewHandler(NewModule(settings, authNs, nil, userGetter, nil, mockTokenizer, nil, nil, nil, nil, global.Config{}, totpModule), global.Config{})

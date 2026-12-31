@@ -68,6 +68,7 @@ func (d *dialect) GetColumnType(ctx context.Context, db bun.IDB, table string, c
 	return columnType, nil
 }
 
+// The integer default cannot be cast to the new type, so both conversions drop it, as SQLite does.
 func (d *dialect) IntToTimestamp(ctx context.Context, db bun.IDB, table string, column string) error {
 	columnType, err := d.GetColumnType(ctx, db, table, column)
 	if err != nil {
@@ -81,8 +82,8 @@ func (d *dialect) IntToTimestamp(ctx context.Context, db bun.IDB, table string, 
 	qTable := quoteIdent(db, table)
 	qCol := quoteIdent(db, column)
 	query := fmt.Sprintf(
-		"ALTER TABLE %s ALTER COLUMN %s TYPE TIMESTAMP WITHOUT TIME ZONE USING to_timestamp(%s)",
-		qTable, qCol, qCol,
+		"ALTER TABLE %s ALTER COLUMN %s DROP DEFAULT, ALTER COLUMN %s TYPE TIMESTAMPTZ USING to_timestamp(%s)",
+		qTable, qCol, qCol, qCol,
 	)
 	_, err = db.ExecContext(ctx, query)
 	return err
@@ -106,8 +107,8 @@ func (d *dialect) IntToBoolean(ctx context.Context, db bun.IDB, table string, co
 	qTable := quoteIdent(db, table)
 	qCol := quoteIdent(db, column)
 	query := fmt.Sprintf(
-		"ALTER TABLE %s ALTER COLUMN %s TYPE BOOLEAN USING (%s <> 0)",
-		qTable, qCol, qCol,
+		"ALTER TABLE %s ALTER COLUMN %s DROP DEFAULT, ALTER COLUMN %s TYPE BOOLEAN USING (%s <> 0)",
+		qTable, qCol, qCol, qCol,
 	)
 	_, err = db.ExecContext(ctx, query)
 	return err

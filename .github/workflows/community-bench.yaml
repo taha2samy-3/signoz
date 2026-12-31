@@ -29,9 +29,9 @@ env:
   GO_VERSION: "1.27"
   NODE_VERSION: "22"
   PNPM_VERSION: "10"
-  # Upstream commit this fork is based on (v0.157.2). Update when syncing.
-  UPSTREAM_BASE: d488844b843d8da66d2232293d4ba4532254be7a
-  UPSTREAM_VERSION: v0.157.2
+  # Upstream commit this fork is based on (v0.158.0). Update when syncing.
+  UPSTREAM_BASE: 088487e9d201b2dfa9eedb8c5df2f77bb27cf8ed
+  UPSTREAM_VERSION: v0.158.0
   FLAMEGRAPH_REF: 41fee1f99f9276008b7cd112fca19dc3ea84ac32
   BENCHSTAT_VERSION: v0.0.0-20261209194708-331cfee220ce
   FLAMEGRAPH_DIR: ${{ github.workspace }}/.flamegraph

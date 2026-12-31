@@ -27,7 +27,7 @@ Before you open the server to a network, put a reverse proxy with HTTPS in front
 
 ## Switch from SigNoz
 
-An existing installation of SigNoz `v0.157.2` or older only needs another image for its server. The data stays where it is.
+An existing installation of SigNoz `v0.158.0` or older only needs another image for its server. The data stays where it is.
 
 1. Back up the database of the server: `/var/lib/signoz/signoz.db`, or the PostgreSQL database.
 2. In your Compose file or Helm values, replace `signoz/signoz:<version>` or `signoz/signoz-community:<version>` with `ghcr.io/taha2samy-3/community-plus:<version>`.

@@ -15,7 +15,7 @@ This is an unofficial fork of [SigNoz](https://github.com/SigNoz/signoz). It is 
 
 | Branch | Purpose |
 |---|---|
-| `community-plus` | The fork. All work goes here. Based on upstream `v0.157.2`. |
+| `community-plus` | The fork. All work goes here. Based on upstream `v0.158.0`. |
 | `main` | Copy of upstream `main`. Never commit to it. |
 | `bench-results` | Pictures for the performance reports. Written by CI. |
 
@@ -58,7 +58,7 @@ Do not push upstream `v*` tags to this repository.
 
 ## Publishing a release
 
-Versions are named after the upstream version they are based on: `v0.157.2-plus.1`, `v0.157.2-plus.2`, and so on.
+Versions are named after the upstream version they are based on: `v0.158.0-plus.1`, `v0.158.0-plus.2`, and so on.
 
 1. Add `docs/community/releases/<version>.md` with the release notes, and merge it.
 2. Wait until `community-ci` has passed on `community-plus`.
