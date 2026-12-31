@@ -1,6 +1,7 @@
 {
 	"SIGN_UP": "Sign Up | SigNoz",
 	"LOGIN": "Login | SigNoz",
+	"OAUTH_CONSENT": "Authorize App | SigNoz",
 	"FORGOT_PASSWORD": "Forgot Password | SigNoz",
 	"HOME": "Home | SigNoz",
 	"SERVICE_METRICS": "Service Metrics | SigNoz",
