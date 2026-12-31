@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -55,6 +56,10 @@ func New(logger *slog.Logger, cfg Config, handler http.Handler) (*Server, error)
 		handler: handler,
 		cfg:     cfg,
 	}, nil
+}
+
+func (server *Server) SetConnContext(fn func(context.Context, net.Conn) context.Context) {
+	server.srv.ConnContext = fn
 }
 
 func (server *Server) Start(ctx context.Context) error {

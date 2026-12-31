@@ -6,6 +6,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/authn"
 	"github.com/SigNoz/signoz/pkg/authz"
 	"github.com/SigNoz/signoz/pkg/cache"
+	"github.com/SigNoz/signoz/pkg/collectorfleet"
 	"github.com/SigNoz/signoz/pkg/emailing"
 	"github.com/SigNoz/signoz/pkg/factory"
 	"github.com/SigNoz/signoz/pkg/flagger"
@@ -100,6 +101,7 @@ type Modules struct {
 	LLMPricingRule       llmpricingrule.Module
 	Tag                  tag.Module
 	TOTP                 totp.Module
+	CollectorFleet       collectorfleet.Service
 }
 
 func NewModules(
@@ -141,6 +143,7 @@ func NewModules(
 	userSetter := impluser.NewSetter(impluser.NewStore(sqlstore, providerSettings), tokenizer, emailing, providerSettings, orgSetter, authz, analytics, config.User, userRoleStore, userGetter, onDeleteUser)
 	ruleStore := sqlrulestore.NewRuleStore(sqlstore, queryParser, providerSettings)
 	totpModule := impltotp.NewModule(providerSettings, impltotp.NewStore(sqlstore), userGetter)
+	collectorFleetService := collectorfleet.NewService(collectorfleet.NewStore(sqlstore), collectorfleet.NewSlogLogger(providerSettings.Logger))
 	authDomainModule := implauthdomain.NewModule(implauthdomain.NewStore(sqlstore), authNs, authz)
 
 	return Modules{
@@ -175,5 +178,6 @@ func NewModules(
 		LLMPricingRule:       impllmpricingrule.NewModule(impllmpricingrule.NewStore(sqlstore), querier, telemetryMetadataStore, providerSettings),
 		Tag:                  tagModule,
 		TOTP:                 totpModule,
+		CollectorFleet:       collectorFleetService,
 	}
 }

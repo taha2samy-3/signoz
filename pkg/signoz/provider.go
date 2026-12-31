@@ -16,6 +16,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/cache"
 	"github.com/SigNoz/signoz/pkg/cache/memorycache"
 	"github.com/SigNoz/signoz/pkg/cache/rediscache"
+	"github.com/SigNoz/signoz/pkg/collectorfleet"
 	"github.com/SigNoz/signoz/pkg/emailing"
 	"github.com/SigNoz/signoz/pkg/emailing/noopemailing"
 	"github.com/SigNoz/signoz/pkg/emailing/smtpemailing"
@@ -290,6 +291,7 @@ func NewSQLMigrationProviderFactories(
 		sqlmigration.NewAddLogPipelineTuplesFactory(sqlstore),
 		sqlmigration.NewMigrateLogPipelineTuplesFactory(sqlstore),
 		sqlmigration.NewAddFactorTOTPFactory(sqlstore, sqlschema),
+		sqlmigration.NewAddCollectorFleetFactory(sqlstore, sqlschema),
 	)
 }
 
@@ -410,6 +412,8 @@ func NewAPIServerProviderFactories(orgGetter organization.Getter, authz authz.Au
 			web,
 			modules.QuickFilter,
 			handlers.QuickFilter,
+			modules.CollectorFleet,
+			collectorfleet.NewHandler(modules.CollectorFleet),
 		),
 	)
 }

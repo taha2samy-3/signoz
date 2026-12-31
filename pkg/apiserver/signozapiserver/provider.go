@@ -8,6 +8,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/apiserver"
 	"github.com/SigNoz/signoz/pkg/auditor"
 	"github.com/SigNoz/signoz/pkg/authz"
+	"github.com/SigNoz/signoz/pkg/collectorfleet"
 	"github.com/SigNoz/signoz/pkg/factory"
 	"github.com/SigNoz/signoz/pkg/flagger"
 	"github.com/SigNoz/signoz/pkg/gateway"
@@ -108,6 +109,8 @@ type provider struct {
 	logPipelineHandler         logspipeline.Handler
 	quickFilterModule          quickfilter.Module
 	quickFilterHandler         quickfilter.Handler
+	collectorFleetService      collectorfleet.Service
+	collectorFleetHandler      collectorfleet.Handler
 }
 
 func NewFactory(
@@ -164,6 +167,8 @@ func NewFactory(
 	web web.Web,
 	quickFilterModule quickfilter.Module,
 	quickFilterHandler quickfilter.Handler,
+	collectorFleetService collectorfleet.Service,
+	collectorFleetHandler collectorfleet.Handler,
 ) factory.ProviderFactory[apiserver.APIServer, apiserver.Config] {
 	return factory.NewProviderFactory(factory.MustNewName("signoz"), func(ctx context.Context, providerSettings factory.ProviderSettings, config apiserver.Config) (apiserver.APIServer, error) {
 		return newProvider(
@@ -223,6 +228,8 @@ func NewFactory(
 			web,
 			quickFilterModule,
 			quickFilterHandler,
+			collectorFleetService,
+			collectorFleetHandler,
 		)
 	})
 }
@@ -284,6 +291,8 @@ func newProvider(
 	web web.Web,
 	quickFilterModule quickfilter.Module,
 	quickFilterHandler quickfilter.Handler,
+	collectorFleetService collectorfleet.Service,
+	collectorFleetHandler collectorfleet.Handler,
 ) (apiserver.APIServer, error) {
 	settings := factory.NewScopedProviderSettings(providerSettings, "github.com/SigNoz/signoz/pkg/apiserver/signozapiserver")
 	router := mux.NewRouter().UseEncodedPath()
@@ -339,6 +348,8 @@ func newProvider(
 		logPipelineHandler:         logPipelineHandler,
 		quickFilterModule:          quickFilterModule,
 		quickFilterHandler:         quickFilterHandler,
+		collectorFleetService:      collectorFleetService,
+		collectorFleetHandler:      collectorFleetHandler,
 	}
 
 	provider.authzMiddleware = middleware.NewAuthZ(settings.Logger(), orgGetter, authzService)
@@ -381,9 +392,30 @@ func newProvider(
 		})
 	}
 
+	if provider.collectorFleetService != nil {
+		// Bypass router middleware (IdentN, Timeout, Audit) and gzip compression so OpAMP
+		// WebSockets authenticate solely via cluster bearer tokens and stay open.
+		opampPath := "/api/v1/collectors/opamp"
+		if routePrefix != "" {
+			opampPath = routePrefix + opampPath
+		}
+		baseHandler := httpHandler
+		svc := provider.collectorFleetService
+		httpHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == opampPath {
+				svc.OpAMPHandler().ServeHTTP(w, req)
+				return
+			}
+			baseHandler.ServeHTTP(w, req)
+		})
+	}
+
 	httpServer, err := httpserver.New(settings.Logger(), config.Config, httpHandler)
 	if err != nil {
 		return nil, err
+	}
+	if provider.collectorFleetService != nil {
+		httpServer.SetConnContext(provider.collectorFleetService.OpAMPConnContext())
 	}
 	provider.httpServer = httpServer
 
@@ -424,6 +456,10 @@ func (provider *provider) AddToRouter(router *mux.Router) error {
 	}
 
 	if err := provider.addTOTPRoutes(router); err != nil {
+		return err
+	}
+
+	if err := provider.addCollectorFleetRoutes(router); err != nil {
 		return err
 	}
 
