@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -125,6 +124,7 @@ type ClusterSecretBundle struct {
 }
 
 type TargetScrapeStatus struct {
+	Cluster               string     `json:"cluster,omitempty"`
 	Instance              string     `json:"instance"`
 	State                 string     `json:"state"`
 	Up                    *bool      `json:"up,omitempty"`
@@ -134,6 +134,7 @@ type TargetScrapeStatus struct {
 }
 
 type SampleMetricPoint struct {
+	Cluster   string            `json:"cluster,omitempty"`
 	Name      string            `json:"name"`
 	Value     float64           `json:"value"`
 	Labels    map[string]string `json:"labels,omitempty"`
@@ -335,79 +336,10 @@ func ValidateAndNormalizeSource(kind, name string, spec PrometheusSourceSpec) (s
 }
 
 func BuildPrometheusYAML(name string, spec PrometheusSourceSpec, secretFilePath string) (string, error) {
-	if secretFilePath != "" {
-		var err error
-		secretFilePath, err = ValidateSecretPath(secretFilePath)
-		if err != nil {
-			return "", err
-		}
+	job, err := buildScrapeJobMap(name, spec, secretFilePath)
+	if err != nil {
+		return "", err
 	}
-
-	staticCfg := map[string]any{
-		"targets": spec.Targets,
-	}
-	if len(spec.Labels) > 0 {
-		keys := make([]string, 0, len(spec.Labels))
-		for k := range spec.Labels {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		labels := make(map[string]string, len(keys))
-		for _, k := range keys {
-			labels[k] = spec.Labels[k]
-		}
-		staticCfg["labels"] = labels
-	}
-
-	job := map[string]any{
-		"job_name":        name,
-		"scrape_interval": spec.ScrapeInterval,
-		"scheme":          spec.Scheme,
-		"metrics_path":    spec.MetricsPath,
-		"static_configs":  []any{staticCfg},
-	}
-	if spec.ScrapeTimeout != "" {
-		job["scrape_timeout"] = spec.ScrapeTimeout
-	}
-
-	switch spec.AuthKind {
-	case AuthKindBearer:
-		if secretFilePath == "" {
-			return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "secret %q could not be resolved to a file path", spec.SecretName)
-		}
-		job["authorization"] = map[string]any{
-			"type":             "Bearer",
-			"credentials_file": secretFilePath,
-		}
-	case AuthKindBasic:
-		if secretFilePath == "" {
-			return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "secret %q could not be resolved to a file path", spec.SecretName)
-		}
-		job["basic_auth"] = map[string]any{
-			"username":      spec.Username,
-			"password_file": secretFilePath,
-		}
-	case AuthKindOAuth2:
-		if secretFilePath == "" {
-			return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "secret %q could not be resolved to a file path", spec.SecretName)
-		}
-		job["oauth2"] = map[string]any{
-			"client_id":          spec.ClientID,
-			"client_secret_file": secretFilePath,
-			"token_url":          spec.TokenURL,
-		}
-	case AuthKindMTLS:
-		tlsCfg := map[string]any{}
-		if spec.CAFile != "" {
-			tlsCfg["ca_file"] = spec.CAFile
-		}
-		if spec.CertFile != "" {
-			tlsCfg["cert_file"] = spec.CertFile
-			tlsCfg["key_file"] = spec.KeyFile
-		}
-		job["tls_config"] = tlsCfg
-	}
-
 	doc := map[string]any{
 		"receivers": map[string]any{
 			"prometheus": map[string]any{

@@ -16,7 +16,10 @@ import (
 )
 
 const opampCapabilities = protobufs.ServerCapabilities_ServerCapabilities_AcceptsStatus |
-	protobufs.ServerCapabilities_ServerCapabilities_AcceptsEffectiveConfig
+	protobufs.ServerCapabilities_ServerCapabilities_AcceptsEffectiveConfig |
+	protobufs.ServerCapabilities_ServerCapabilities_OffersRemoteConfig
+
+const opampConfigFileName = "collector.yaml"
 
 const opampProtobufContentType = "application/x-protobuf"
 
@@ -115,7 +118,7 @@ func (s *service) onMessage(ctx context.Context, session *opampSession, conn opa
 	}
 
 	if !session.isHTTP {
-		s.trackConnection(session.cluster.ID.StringValue(), conn, uid)
+		s.trackConnection(session.cluster.ID.StringValue(), conn, uid, msg.GetInstanceUid())
 	}
 
 	version, hasVersion := extractAgentVersion(msg.GetAgentDescription())
@@ -127,6 +130,7 @@ func (s *service) onMessage(ctx context.Context, session *opampSession, conn opa
 		lastError = msg.GetHealth().GetLastError()
 	}
 
+	now := s.now()
 	_ = s.store.UpsertInstance(ctx, InstanceHeartbeat{
 		ClusterID:   session.cluster.ID,
 		InstanceUID: uid,
@@ -135,13 +139,63 @@ func (s *service) onMessage(ctx context.Context, session *opampSession, conn opa
 		State:       state,
 		LastError:   lastError,
 		HasHealth:   hasHealth,
-		SeenAt:      s.now(),
+		SeenAt:      now,
 	})
 
-	return &protobufs.ServerToAgent{
+	lastHashHex := ""
+	if rcStatus := msg.GetRemoteConfigStatus(); rcStatus != nil && len(rcStatus.GetLastRemoteConfigHash()) > 0 {
+		lastHashHex = hex.EncodeToString(rcStatus.GetLastRemoteConfigHash())
+		if verState, ok := mapRemoteConfigStatus(rcStatus.GetStatus()); ok {
+			_ = s.store.UpdateConfigVersionStateByHash(ctx, session.cluster.ID, lastHashHex, verState, now)
+		}
+	}
+
+	resp := &protobufs.ServerToAgent{
 		InstanceUid:  msg.GetInstanceUid(),
 		Capabilities: uint64(opampCapabilities),
 	}
+
+	if latest, err := s.store.GetLatestConfigVersion(ctx, session.cluster.ID); err == nil && latest != nil && latest.Hash != lastHashHex {
+		if rc, err := buildAgentRemoteConfig(latest); err == nil {
+			resp.RemoteConfig = rc
+			if latest.State == collectorfleettypes.VersionStatePending {
+				_ = s.store.UpdateConfigVersionStateByID(ctx, latest.ID, collectorfleettypes.VersionStateSent, now)
+			}
+		}
+	}
+
+	return resp
+}
+
+func mapRemoteConfigStatus(status protobufs.RemoteConfigStatuses) (string, bool) {
+	switch status {
+	case protobufs.RemoteConfigStatuses_RemoteConfigStatuses_APPLIED:
+		return collectorfleettypes.VersionStateApplied, true
+	case protobufs.RemoteConfigStatuses_RemoteConfigStatuses_FAILED:
+		return collectorfleettypes.VersionStateFailed, true
+	case protobufs.RemoteConfigStatuses_RemoteConfigStatuses_APPLYING:
+		return collectorfleettypes.VersionStateSent, true
+	default:
+		return "", false
+	}
+}
+
+func buildAgentRemoteConfig(ver *collectorfleettypes.CollectorConfigVersion) (*protobufs.AgentRemoteConfig, error) {
+	hashBytes, err := hex.DecodeString(ver.Hash)
+	if err != nil {
+		return nil, err
+	}
+	return &protobufs.AgentRemoteConfig{
+		Config: &protobufs.AgentConfigMap{
+			ConfigMap: map[string]*protobufs.AgentConfigFile{
+				opampConfigFileName: {
+					Body:        []byte(ver.YAML),
+					ContentType: "text/yaml",
+				},
+			},
+		},
+		ConfigHash: hashBytes,
+	}, nil
 }
 
 func (s *service) onConnectionClose(session *opampSession, conn opampTypes.Connection) {

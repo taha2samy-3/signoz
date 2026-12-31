@@ -3,11 +3,39 @@ package signozapiserver
 import (
 	"net/http"
 
+	"github.com/SigNoz/signoz/pkg/collectorfleet"
 	"github.com/SigNoz/signoz/pkg/http/handler"
 	"github.com/SigNoz/signoz/pkg/types/authtypes"
 	"github.com/SigNoz/signoz/pkg/types/collectorfleettypes"
+	"github.com/SigNoz/signoz/pkg/types/coretypes"
+	"github.com/SigNoz/signoz/pkg/valuer"
 	"github.com/gorilla/mux"
 )
+
+func (provider *provider) withCollectorYAMLVisibility(next http.HandlerFunc) http.HandlerFunc {
+	return func(rw http.ResponseWriter, req *http.Request) {
+		ctx := req.Context()
+		allowYAML := false
+		if claims, err := authtypes.ClaimsFromContext(ctx); err == nil {
+			selectors := []coretypes.Selector{
+				coretypes.TypeRole.MustSelector(authtypes.SigNozAdminRoleName),
+				coretypes.TypeRole.MustSelector(authtypes.SigNozEditorRoleName),
+			}
+			if err := provider.authzService.CheckWithTupleCreation(
+				ctx,
+				claims,
+				valuer.MustNewUUID(claims.OrgID),
+				authtypes.Relation{Verb: coretypes.VerbAssignee},
+				coretypes.NewResourceRole(),
+				selectors,
+				selectors,
+			); err == nil {
+				allowYAML = true
+			}
+		}
+		next(rw, req.WithContext(collectorfleet.ContextWithCanViewYAML(ctx, allowYAML)))
+	}
+}
 
 func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	if provider.collectorFleetHandler == nil {
@@ -15,7 +43,7 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	}
 
 	if err := router.Handle("/api/v1/collectors/clusters", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ListClusters),
+		provider.authzMiddleware.ViewAccess(provider.collectorFleetHandler.ListClusters),
 		handler.OpenAPIDef{
 			ID:                  "ListCollectorClusters",
 			Tags:                []string{"collectors"},
@@ -51,7 +79,7 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	}
 
 	if err := router.Handle("/api/v1/collectors/clusters/{id}", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.GetCluster),
+		provider.authzMiddleware.ViewAccess(provider.collectorFleetHandler.GetCluster),
 		handler.OpenAPIDef{
 			ID:                  "GetCollectorCluster",
 			Tags:                []string{"collectors"},
@@ -118,8 +146,61 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 		return err
 	}
 
+	if err := router.Handle("/api/v1/collectors/clusters/{id}/apply", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ApplyClusterConfig),
+		handler.OpenAPIDef{
+			ID:                  "ApplyCollectorClusterConfig",
+			Tags:                []string{"collectors"},
+			Summary:             "Apply cluster collector configuration",
+			Description:         "Builds a merged collector YAML for the cluster's enabled sources, saves a new version, and pushes it over OpAMP.",
+			Response:            new(collectorfleettypes.GettableConfigVersion),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusCreated,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/clusters/{id}/versions", handler.New(
+		provider.authzMiddleware.ViewAccess(provider.withCollectorYAMLVisibility(provider.collectorFleetHandler.ListClusterVersions)),
+		handler.OpenAPIDef{
+			ID:                  "ListCollectorClusterVersions",
+			Tags:                []string{"collectors"},
+			Summary:             "List cluster config versions",
+			Description:         "Returns configuration version history for the cluster. YAML is omitted for viewers.",
+			Response:            new([]collectorfleettypes.GettableConfigVersion),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusOK,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodGet).GetError(); err != nil {
+		return err
+	}
+
+	if err := router.Handle("/api/v1/collectors/clusters/{id}/versions", handler.New(
+		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.CreateOrRestoreClusterVersion),
+		handler.OpenAPIDef{
+			ID:                  "CreateOrRestoreCollectorClusterVersion",
+			Tags:                []string{"collectors"},
+			Summary:             "Apply new config version or restore an earlier one",
+			Description:         "When version > 0, copies that version's YAML into a new version and pushes it; otherwise builds and applies the current enabled sources.",
+			Request:             new(collectorfleettypes.RestoreVersionRequest),
+			RequestContentType:  "application/json",
+			Response:            new(collectorfleettypes.GettableConfigVersion),
+			ResponseContentType: "application/json",
+			SuccessStatusCode:   http.StatusCreated,
+			ErrorStatusCodes:    []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
+			SecuritySchemes:     []handler.OpenAPISecurityScheme{{Name: authtypes.IdentNProviderTokenizer.StringValue()}},
+		},
+	)).Methods(http.MethodPost).GetError(); err != nil {
+		return err
+	}
+
 	if err := router.Handle("/api/v1/collectors/sources", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.ListSources),
+		provider.authzMiddleware.ViewAccess(provider.withCollectorYAMLVisibility(provider.collectorFleetHandler.ListSources)),
 		handler.OpenAPIDef{
 			ID:                  "ListCollectorSources",
 			Tags:                []string{"collectors"},
@@ -155,7 +236,7 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	}
 
 	if err := router.Handle("/api/v1/collectors/sources/preview", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.PreviewSource),
+		provider.authzMiddleware.EditAccess(provider.collectorFleetHandler.PreviewSource),
 		handler.OpenAPIDef{
 			ID:                  "PreviewCollectorSource",
 			Tags:                []string{"collectors"},
@@ -174,7 +255,7 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	}
 
 	if err := router.Handle("/api/v1/collectors/sources/{id}", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.GetSource),
+		provider.authzMiddleware.ViewAccess(provider.withCollectorYAMLVisibility(provider.collectorFleetHandler.GetSource)),
 		handler.OpenAPIDef{
 			ID:                  "GetCollectorSource",
 			Tags:                []string{"collectors"},
@@ -225,7 +306,7 @@ func (provider *provider) addCollectorFleetRoutes(router *mux.Router) error {
 	}
 
 	if err := router.Handle("/api/v1/collectors/sources/{id}/status", handler.New(
-		provider.authzMiddleware.AdminAccess(provider.collectorFleetHandler.GetSourceStatus),
+		provider.authzMiddleware.ViewAccess(provider.collectorFleetHandler.GetSourceStatus),
 		handler.OpenAPIDef{
 			ID:                  "GetCollectorSourceStatus",
 			Tags:                []string{"collectors"},

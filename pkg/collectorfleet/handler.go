@@ -13,6 +13,19 @@ import (
 	"github.com/gorilla/mux"
 )
 
+type yamlVisibilityKey struct{}
+
+// ContextWithCanViewYAML marks whether the caller may view rendered collector YAML.
+// Viewers cannot see YAML; Editors and Admins can.
+func ContextWithCanViewYAML(ctx context.Context, allowed bool) context.Context {
+	return context.WithValue(ctx, yamlVisibilityKey{}, allowed)
+}
+
+func canViewYAML(ctx context.Context) bool {
+	allowed, ok := ctx.Value(yamlVisibilityKey{}).(bool)
+	return ok && allowed
+}
+
 type Handler interface {
 	ListClusters(http.ResponseWriter, *http.Request)
 	CreateCluster(http.ResponseWriter, *http.Request)
@@ -20,6 +33,9 @@ type Handler interface {
 	UpdateCluster(http.ResponseWriter, *http.Request)
 	DeleteCluster(http.ResponseWriter, *http.Request)
 	RotateClusterToken(http.ResponseWriter, *http.Request)
+	ApplyClusterConfig(http.ResponseWriter, *http.Request)
+	ListClusterVersions(http.ResponseWriter, *http.Request)
+	CreateOrRestoreClusterVersion(http.ResponseWriter, *http.Request)
 
 	ListSources(http.ResponseWriter, *http.Request)
 	GetSource(http.ResponseWriter, *http.Request)
@@ -157,6 +173,84 @@ func (h *handler) RotateClusterToken(rw http.ResponseWriter, r *http.Request) {
 	render.Success(rw, http.StatusOK, rotated)
 }
 
+func (h *handler) ApplyClusterConfig(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	orgID, clusterID, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	claims, err := authtypes.ClaimsFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	ver, err := h.service.ApplyClusterConfig(ctx, orgID, claims.IdentityID(), clusterID)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusCreated, ver)
+}
+
+func (h *handler) ListClusterVersions(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	orgID, clusterID, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	versions, err := h.service.ListClusterVersions(ctx, orgID, clusterID)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	if !canViewYAML(ctx) {
+		for i := range versions {
+			versions[i].YAML = ""
+		}
+	}
+	render.Success(rw, http.StatusOK, versions)
+}
+
+func (h *handler) CreateOrRestoreClusterVersion(rw http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	orgID, clusterID, err := orgAndClusterID(ctx, r)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	claims, err := authtypes.ClaimsFromContext(ctx)
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	req := new(collectorfleettypes.RestoreVersionRequest)
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := binding.JSON.BindBody(r.Body, req); err != nil {
+			render.Error(rw, err)
+			return
+		}
+	}
+	var ver *collectorfleettypes.GettableConfigVersion
+	if req.Version > 0 {
+		ver, err = h.service.RestoreClusterVersion(ctx, orgID, claims.IdentityID(), clusterID, req.Version)
+	} else {
+		ver, err = h.service.ApplyClusterConfig(ctx, orgID, claims.IdentityID(), clusterID)
+	}
+	if err != nil {
+		render.Error(rw, err)
+		return
+	}
+	render.Success(rw, http.StatusCreated, ver)
+}
+
 func (h *handler) ListSources(rw http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -169,6 +263,11 @@ func (h *handler) ListSources(rw http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		render.Error(rw, err)
 		return
+	}
+	if !canViewYAML(ctx) {
+		for i := range sources {
+			sources[i].YAML = ""
+		}
 	}
 	render.Success(rw, http.StatusOK, sources)
 }
@@ -185,6 +284,9 @@ func (h *handler) GetSource(rw http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		render.Error(rw, err)
 		return
+	}
+	if !canViewYAML(ctx) {
+		src.YAML = ""
 	}
 	render.Success(rw, http.StatusOK, src)
 }
@@ -271,7 +373,7 @@ func (h *handler) GetSourceStatus(rw http.ResponseWriter, r *http.Request) {
 		render.Error(rw, err)
 		return
 	}
-	status, err := h.service.GetSourceStatus(ctx, orgID, id, r.URL.Query().Get("window"))
+	status, err := h.service.GetSourceStatus(ctx, orgID, id, r.URL.Query().Get("window"), r.URL.Query().Get("cluster"))
 	if err != nil {
 		render.Error(rw, err)
 		return

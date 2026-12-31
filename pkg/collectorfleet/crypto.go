@@ -7,22 +7,69 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/SigNoz/signoz/pkg/errors"
 )
 
 const (
-	EnvSecretsKey     = "SIGNOZ_COLLECTOR_SECRETS_KEY"
-	EnvSecretsKeyFile = "SIGNOZ_COLLECTOR_SECRETS_KEY_FILE"
-	ciphertextPrefix  = "v1:"
+	EnvSecretsKey          = "SIGNOZ_COLLECTOR_SECRETS_KEY"
+	EnvSecretsKeyFile      = "SIGNOZ_COLLECTOR_SECRETS_KEY_FILE"
+	EnvSecretsKeyID        = "SIGNOZ_COLLECTOR_SECRETS_KEY_ID"
+	EnvSecretsPreviousKeys = "SIGNOZ_COLLECTOR_SECRETS_PREVIOUS_KEYS"
+
+	defaultKeyID           = "1"
+	legacyCiphertextPrefix = "v1:"
 )
 
+var secretKeyIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+
 type SecretCipher struct {
-	aead cipher.AEAD
+	activeKeyID string
+	keys        map[string]cipher.AEAD
 }
 
 func NewSecretCipher(key []byte) (*SecretCipher, error) {
+	return NewSecretCipherWithKeyRing(defaultKeyID, key, nil)
+}
+
+func NewSecretCipherWithKeyRing(activeKeyID string, activeKey []byte, previous map[string][]byte) (*SecretCipher, error) {
+	activeKeyID = strings.TrimSpace(activeKeyID)
+	if activeKeyID == "" {
+		activeKeyID = defaultKeyID
+	}
+	if !secretKeyIDPattern.MatchString(activeKeyID) {
+		return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "collector secrets key id %q must match %s", activeKeyID, secretKeyIDPattern.String())
+	}
+	activeAEAD, err := newAESGCM(activeKey)
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]cipher.AEAD{
+		activeKeyID: activeAEAD,
+	}
+	for id, k := range previous {
+		id = strings.TrimSpace(id)
+		if !secretKeyIDPattern.MatchString(id) {
+			return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "previous collector secrets key id %q must match %s", id, secretKeyIDPattern.String())
+		}
+		if id == activeKeyID {
+			continue
+		}
+		aead, err := newAESGCM(k)
+		if err != nil {
+			return nil, err
+		}
+		keys[id] = aead
+	}
+	return &SecretCipher{
+		activeKeyID: activeKeyID,
+		keys:        keys,
+	}, nil
+}
+
+func newAESGCM(key []byte) (cipher.AEAD, error) {
 	if len(key) != 32 {
 		return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "collector secrets encryption key must be 32 bytes (got %d)", len(key))
 	}
@@ -34,7 +81,7 @@ func NewSecretCipher(key []byte) (*SecretCipher, error) {
 	if err != nil {
 		return nil, errors.WrapInternalf(err, errors.CodeInternal, "failed to initialize AES-GCM")
 	}
-	return &SecretCipher{aead: aead}, nil
+	return aead, nil
 }
 
 func NewSecretCipherFromEnv() (*SecretCipher, error) {
@@ -51,11 +98,35 @@ func NewSecretCipherFromEnv() (*SecretCipher, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	key, err := decodeSecretKey(raw)
+	activeKey, err := decodeSecretKey(raw)
 	if err != nil {
 		return nil, err
 	}
-	return NewSecretCipher(key)
+	activeKeyID := strings.TrimSpace(os.Getenv(EnvSecretsKeyID))
+	if activeKeyID == "" {
+		activeKeyID = defaultKeyID
+	}
+
+	var previous map[string][]byte
+	if prevEnv := strings.TrimSpace(os.Getenv(EnvSecretsPreviousKeys)); prevEnv != "" {
+		previous = make(map[string][]byte)
+		for _, entry := range strings.Split(prevEnv, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			id, keyStr, ok := strings.Cut(entry, ":")
+			if !ok {
+				return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "%s entries must use <id>:<key> format", EnvSecretsPreviousKeys)
+			}
+			k, err := decodeSecretKey(strings.TrimSpace(keyStr))
+			if err != nil {
+				return nil, err
+			}
+			previous[strings.TrimSpace(id)] = k
+		}
+	}
+	return NewSecretCipherWithKeyRing(activeKeyID, activeKey, previous)
 }
 
 func decodeSecretKey(raw string) ([]byte, error) {
@@ -72,34 +143,64 @@ func decodeSecretKey(raw string) ([]byte, error) {
 	return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "%s must encode 32 bytes as base64 or 64-character hex", EnvSecretsKey)
 }
 
+func (c *SecretCipher) ActiveKeyID() string {
+	if c == nil {
+		return ""
+	}
+	return c.activeKeyID
+}
+
+// Encrypt seals plaintext using the active key and encodes the key number as k<id>:<base64>.
 func (c *SecretCipher) Encrypt(plaintext string) (string, error) {
-	if c == nil || c.aead == nil {
+	if c == nil || len(c.keys) == 0 {
 		return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "collector secrets encryption key is not configured (%s or %s)", EnvSecretsKey, EnvSecretsKeyFile)
 	}
-	nonce := make([]byte, c.aead.NonceSize())
+	aead := c.keys[c.activeKeyID]
+	if aead == nil {
+		return "", errors.NewInternalf(errors.CodeInternal, "active collector secrets key %q is missing", c.activeKeyID)
+	}
+	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return "", errors.WrapInternalf(err, errors.CodeInternal, "failed to generate nonce")
 	}
-	sealed := c.aead.Seal(nonce, nonce, []byte(plaintext), nil)
-	return ciphertextPrefix + base64.StdEncoding.EncodeToString(sealed), nil
+	sealed := aead.Seal(nonce, nonce, []byte(plaintext), nil)
+	return "k" + c.activeKeyID + ":" + base64.StdEncoding.EncodeToString(sealed), nil
 }
 
+// Decrypt accepts both key-numbered ciphertexts (k<id>:<base64>) and legacy v1:<base64>.
 func (c *SecretCipher) Decrypt(encoded string) (string, error) {
-	if c == nil || c.aead == nil {
+	if c == nil || len(c.keys) == 0 {
 		return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "collector secrets encryption key is not configured (%s or %s)", EnvSecretsKey, EnvSecretsKeyFile)
 	}
-	if !strings.HasPrefix(encoded, ciphertextPrefix) {
+	var aead cipher.AEAD
+	var payload string
+	switch {
+	case strings.HasPrefix(encoded, "k"):
+		header, rest, ok := strings.Cut(encoded, ":")
+		if !ok || len(header) < 2 {
+			return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "malformed secret ciphertext header")
+		}
+		keyID := header[1:]
+		aead = c.keys[keyID]
+		if aead == nil {
+			return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "unknown secret encryption key id %q", keyID)
+		}
+		payload = rest
+	case strings.HasPrefix(encoded, legacyCiphertextPrefix):
+		aead = c.keys[c.activeKeyID]
+		payload = strings.TrimPrefix(encoded, legacyCiphertextPrefix)
+	default:
 		return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "unsupported secret ciphertext version")
 	}
-	data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(encoded, ciphertextPrefix))
+	data, err := base64.StdEncoding.DecodeString(payload)
 	if err != nil {
 		return "", errors.WrapInvalidInputf(err, errors.CodeInvalidInput, "invalid secret ciphertext encoding")
 	}
-	nonceSize := c.aead.NonceSize()
+	nonceSize := aead.NonceSize()
 	if len(data) < nonceSize {
 		return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "truncated secret ciphertext")
 	}
-	plaintext, err := c.aead.Open(nil, data[:nonceSize], data[nonceSize:], nil)
+	plaintext, err := aead.Open(nil, data[:nonceSize], data[nonceSize:], nil)
 	if err != nil {
 		return "", errors.NewInvalidInputf(errors.CodeInvalidInput, "failed to decrypt secret (wrong key or modified data)")
 	}

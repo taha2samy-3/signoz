@@ -38,7 +38,7 @@ func TestSecretCipher_RoundTripAndTamperDetection(t *testing.T) {
 
 	enc, err := c1.Encrypt("s3cr3t-token")
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(enc, ciphertextPrefix))
+	assert.True(t, strings.HasPrefix(enc, "k1:"))
 	assert.NotContains(t, enc, "s3cr3t-token")
 
 	dec, err := c1.Decrypt(enc)
@@ -48,10 +48,10 @@ func TestSecretCipher_RoundTripAndTamperDetection(t *testing.T) {
 	_, err = c2.Decrypt(enc)
 	assert.Error(t, err)
 
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(enc, ciphertextPrefix))
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(enc, "k1:"))
 	require.NoError(t, err)
 	raw[len(raw)-1] ^= 0xff
-	_, err = c1.Decrypt(ciphertextPrefix + base64.StdEncoding.EncodeToString(raw))
+	_, err = c1.Decrypt("k1:" + base64.StdEncoding.EncodeToString(raw))
 	assert.Error(t, err)
 
 	var nilCipher *SecretCipher
@@ -235,7 +235,7 @@ func TestGetSourceStatus_LiveMetricsAndDownAndEmpty(t *testing.T) {
 	}
 	svc.SetQuerier(mockQ)
 
-	status, err := svc.GetSourceStatus(ctx, orgA, src.ID, "15m")
+	status, err := svc.GetSourceStatus(ctx, orgA, src.ID, "15m", "")
 	require.NoError(t, err)
 	assert.True(t, status.ReceivingData)
 	assert.Equal(t, 1, status.TargetsUp)
@@ -249,7 +249,7 @@ func TestGetSourceStatus_LiveMetricsAndDownAndEmpty(t *testing.T) {
 	assert.Equal(t, float64(152), status.SampleMetrics[0].Value)
 
 	// Invalid window is rejected.
-	_, err = svc.GetSourceStatus(ctx, orgA, src.ID, "99y")
+	_, err = svc.GetSourceStatus(ctx, orgA, src.ID, "99y", "")
 	assert.Error(t, err)
 
 	// Down target returns receivingData=false and state=down.
@@ -265,7 +265,7 @@ func TestGetSourceStatus_LiveMetricsAndDownAndEmpty(t *testing.T) {
 			return makeTSResp(nil), nil
 		},
 	})
-	downStatus, err := svc.GetSourceStatus(ctx, orgA, src.ID, "1h")
+	downStatus, err := svc.GetSourceStatus(ctx, orgA, src.ID, "1h", "")
 	require.NoError(t, err)
 	assert.False(t, downStatus.ReceivingData)
 	assert.Equal(t, 0, downStatus.TargetsUp)
@@ -277,7 +277,7 @@ func TestGetSourceStatus_LiveMetricsAndDownAndEmpty(t *testing.T) {
 			return makeTSResp(nil), nil
 		},
 	})
-	emptyStatus, err := svc.GetSourceStatus(ctx, orgA, src.ID, "6h")
+	emptyStatus, err := svc.GetSourceStatus(ctx, orgA, src.ID, "6h", "")
 	require.NoError(t, err)
 	assert.False(t, emptyStatus.ReceivingData)
 	assert.Empty(t, emptyStatus.Targets)

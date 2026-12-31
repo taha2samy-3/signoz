@@ -2,7 +2,7 @@
 
 Manage every OpenTelemetry collector, in every cluster, from the SigNoz UI: what it scrapes, where it sends, and which secrets it uses.
 
-Status: plan, nothing is built yet. It replaces the "ingestion keys" item of Phase 3.
+Status: PR #16 (tables, cluster token, OpAMP endpoint), PR #17 (Prometheus sources, live value checks, encrypted UI secrets, Settings → Collectors UI), and PR #18 (full cluster config delivery, version history, restore, mTLS secret tracking, `k<id>:` key rotation, cluster-scoped status, and `$` escaping) are built. Remaining steps are tracked in [COLLECTORS-UI.md](COLLECTORS-UI.md) and [COLLECTORS-ENTERPRISE.md](COLLECTORS-ENTERPRISE.md). It replaces the "ingestion keys" item of Phase 3.
 
 ## Result
 
@@ -202,4 +202,4 @@ Step 6 needs a small gateway of our own in front of the central collector. The s
 
 1. Do the clusters run Kubernetes, Docker, or both? This decides the first install command.
 2. How many clusters and collectors are expected? One SigNoz server holds the connections in memory, so several servers need extra work.
-3. Which secrets come first: existing Kubernetes Secrets (planned) or values typed in the UI?
+3. ~~Which secrets come first: existing Kubernetes Secrets (planned) or values typed in the UI?~~ **Decided:** UI-typed AES-256-GCM encrypted secrets come first (with `k<id>:` key numbering for rotation), alongside Kubernetes Secret file references.

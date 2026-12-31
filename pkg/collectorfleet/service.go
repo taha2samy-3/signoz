@@ -2,6 +2,7 @@ package collectorfleet
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/SigNoz/signoz/pkg/types/collectorfleettypes"
 	"github.com/SigNoz/signoz/pkg/valuer"
 	opampCommon "github.com/open-telemetry/opamp-go/client/types"
+	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server"
 	opampTypes "github.com/open-telemetry/opamp-go/server/types"
 	"github.com/uptrace/bun"
@@ -37,13 +39,24 @@ type Service interface {
 	UpdateSource(ctx context.Context, orgID, id valuer.UUID, req *collectorfleettypes.UpdatableSource) (*collectorfleettypes.GettableSource, error)
 	DeleteSource(ctx context.Context, orgID, id valuer.UUID) error
 	PreviewSource(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PreviewSourceRequest) *collectorfleettypes.PreviewSourceResponse
-	GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, window string) (*collectorfleettypes.SourceStatusResponse, error)
+	GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, window, cluster string) (*collectorfleettypes.SourceStatusResponse, error)
+
+	ApplyClusterConfig(ctx context.Context, orgID valuer.UUID, userID string, clusterID valuer.UUID) (*collectorfleettypes.GettableConfigVersion, error)
+	ListClusterVersions(ctx context.Context, orgID, clusterID valuer.UUID) ([]collectorfleettypes.GettableConfigVersion, error)
+	RestoreClusterVersion(ctx context.Context, orgID valuer.UUID, userID string, clusterID valuer.UUID, version int) (*collectorfleettypes.GettableConfigVersion, error)
 
 	ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.GettableSecret, error)
 	CreateSecret(ctx context.Context, orgID valuer.UUID, req *collectorfleettypes.PostableSecret) (*collectorfleettypes.GettableSecret, error)
 	ReplaceSecret(ctx context.Context, orgID, id valuer.UUID, req *collectorfleettypes.UpdatableSecret) (*collectorfleettypes.GettableSecret, error)
 	DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
 	FetchClusterSecrets(ctx context.Context, authHeader string) (*collectorfleettypes.ClusterSecretBundle, error)
+}
+
+type liveOpAMPConn struct {
+	conn           opampTypes.Connection
+	instanceUID    string
+	rawInstanceUID []byte
+	sendMu         sync.Mutex
 }
 
 type service struct {
@@ -54,7 +67,7 @@ type service struct {
 	staleAfter time.Duration
 
 	mu          sync.RWMutex
-	connections map[string]map[opampTypes.Connection]string // clusterID -> conn -> instanceUID
+	connections map[string]map[opampTypes.Connection]*liveOpAMPConn // clusterID -> conn -> entry
 
 	opampOnce    sync.Once
 	opampHandler http.Handler
@@ -75,7 +88,7 @@ func NewService(store Store, logger opampCommon.Logger) Service {
 		cipher:      cipher,
 		now:         func() time.Time { return time.Now().UTC() },
 		staleAfter:  collectorfleettypes.DefaultStaleAfter,
-		connections: make(map[string]map[opampTypes.Connection]string),
+		connections: make(map[string]map[opampTypes.Connection]*liveOpAMPConn),
 		logger:      logger,
 	}
 }
@@ -279,13 +292,140 @@ func (s *service) buildClusterView(cluster collectorfleettypes.CollectorCluster,
 	return view
 }
 
-func (s *service) trackConnection(clusterID string, conn opampTypes.Connection, instanceUID string) {
+func (s *service) ApplyClusterConfig(ctx context.Context, orgID valuer.UUID, userID string, clusterID valuer.UUID) (*collectorfleettypes.GettableConfigVersion, error) {
+	cluster, err := s.store.GetCluster(ctx, orgID, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := s.store.ListEnabledSourcesForCluster(ctx, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	secretFiles, err := s.secretFileMap(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	configSources := make([]collectorfleettypes.ClusterConfigSource, 0, len(sources))
+	for _, src := range sources {
+		var spec collectorfleettypes.PrometheusSourceSpec
+		if err := json.Unmarshal([]byte(src.Spec), &spec); err != nil {
+			return nil, errors.WrapInternalf(err, errors.CodeInternal, "failed to decode source spec for %q", src.Name)
+		}
+		configSources = append(configSources, collectorfleettypes.ClusterConfigSource{Name: src.Name, Spec: spec})
+	}
+	yamlStr, hashHex, err := collectorfleettypes.BuildClusterCollectorYAML(*cluster, configSources, secretFiles)
+	if err != nil {
+		return nil, err
+	}
+	return s.saveAndPushConfigVersion(ctx, clusterID, yamlStr, hashHex, userID)
+}
+
+func (s *service) ListClusterVersions(ctx context.Context, orgID, clusterID valuer.UUID) ([]collectorfleettypes.GettableConfigVersion, error) {
+	if _, err := s.store.GetCluster(ctx, orgID, clusterID); err != nil {
+		return nil, err
+	}
+	versions, err := s.store.ListConfigVersions(ctx, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]collectorfleettypes.GettableConfigVersion, len(versions))
+	for i, v := range versions {
+		out[i] = toGettableConfigVersion(v)
+	}
+	return out, nil
+}
+
+func (s *service) RestoreClusterVersion(ctx context.Context, orgID valuer.UUID, userID string, clusterID valuer.UUID, version int) (*collectorfleettypes.GettableConfigVersion, error) {
+	if version <= 0 {
+		return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "version must be greater than 0")
+	}
+	if _, err := s.store.GetCluster(ctx, orgID, clusterID); err != nil {
+		return nil, err
+	}
+	target, err := s.store.GetConfigVersion(ctx, clusterID, version)
+	if err != nil {
+		return nil, err
+	}
+	return s.saveAndPushConfigVersion(ctx, clusterID, target.YAML, target.Hash, userID)
+}
+
+func (s *service) saveAndPushConfigVersion(ctx context.Context, clusterID valuer.UUID, yamlStr, hashHex, userID string) (*collectorfleettypes.GettableConfigVersion, error) {
+	now := s.now()
+	ver, err := s.store.CreateNextConfigVersion(ctx, clusterID, yamlStr, hashHex, collectorfleettypes.VersionStatePending, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	if s.pushConfigToCluster(ctx, clusterID, ver) {
+		sentAt := s.now()
+		_ = s.store.UpdateConfigVersionStateByID(ctx, ver.ID, collectorfleettypes.VersionStateSent, sentAt)
+		ver.State = collectorfleettypes.VersionStateSent
+		ver.UpdatedAt = sentAt
+	}
+	out := toGettableConfigVersion(*ver)
+	return &out, nil
+}
+
+func (s *service) pushConfigToCluster(ctx context.Context, clusterID valuer.UUID, ver *collectorfleettypes.CollectorConfigVersion) bool {
+	rc, err := buildAgentRemoteConfig(ver)
+	if err != nil {
+		return false
+	}
+	s.mu.RLock()
+	bucket := s.connections[clusterID.StringValue()]
+	entries := make([]*liveOpAMPConn, 0, len(bucket))
+	for _, entry := range bucket {
+		entries = append(entries, entry)
+	}
+	s.mu.RUnlock()
+
+	sent := false
+	for _, entry := range entries {
+		entry.sendMu.Lock()
+		err := entry.conn.Send(ctx, &protobufs.ServerToAgent{
+			InstanceUid:  entry.rawInstanceUID,
+			Capabilities: uint64(opampCapabilities),
+			RemoteConfig: rc,
+		})
+		entry.sendMu.Unlock()
+		if err == nil {
+			sent = true
+		}
+	}
+	return sent
+}
+
+func toGettableConfigVersion(v collectorfleettypes.CollectorConfigVersion) collectorfleettypes.GettableConfigVersion {
+	return collectorfleettypes.GettableConfigVersion{
+		ID:        v.ID,
+		ClusterID: v.ClusterID,
+		Version:   v.Version,
+		YAML:      v.YAML,
+		Hash:      v.Hash,
+		State:     v.State,
+		CreatedBy: v.CreatedBy,
+		CreatedAt: v.CreatedAt,
+		UpdatedAt: v.UpdatedAt,
+	}
+}
+
+func (s *service) trackConnection(clusterID string, conn opampTypes.Connection, instanceUID string, rawInstanceUID []byte) {
+	rawCopy := make([]byte, len(rawInstanceUID))
+	copy(rawCopy, rawInstanceUID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.connections[clusterID] == nil {
-		s.connections[clusterID] = make(map[opampTypes.Connection]string)
+		s.connections[clusterID] = make(map[opampTypes.Connection]*liveOpAMPConn)
 	}
-	s.connections[clusterID][conn] = instanceUID
+	if existing, ok := s.connections[clusterID][conn]; ok {
+		existing.instanceUID = instanceUID
+		existing.rawInstanceUID = rawCopy
+		return
+	}
+	s.connections[clusterID][conn] = &liveOpAMPConn{
+		conn:           conn,
+		instanceUID:    instanceUID,
+		rawInstanceUID: rawCopy,
+	}
 }
 
 func (s *service) untrackConnection(clusterID string, conn opampTypes.Connection) (string, bool) {
@@ -295,12 +435,15 @@ func (s *service) untrackConnection(clusterID string, conn opampTypes.Connection
 	if bucket == nil {
 		return "", false
 	}
-	uid, ok := bucket[conn]
+	entry, ok := bucket[conn]
 	delete(bucket, conn)
 	if len(bucket) == 0 {
 		delete(s.connections, clusterID)
 	}
-	return uid, ok
+	if !ok {
+		return "", false
+	}
+	return entry.instanceUID, true
 }
 
 func (s *service) disconnectCluster(clusterID valuer.UUID, markDisconnected bool) {
@@ -310,10 +453,10 @@ func (s *service) disconnectCluster(clusterID valuer.UUID, markDisconnected bool
 	delete(s.connections, key)
 	s.mu.Unlock()
 	now := s.now()
-	for conn, uid := range bucket {
-		_ = conn.Disconnect()
-		if markDisconnected && uid != "" {
-			_ = s.store.MarkInstanceDisconnected(context.Background(), clusterID, uid, now)
+	for _, entry := range bucket {
+		_ = entry.conn.Disconnect()
+		if markDisconnected && entry.instanceUID != "" {
+			_ = s.store.MarkInstanceDisconnected(context.Background(), clusterID, entry.instanceUID, now)
 		}
 	}
 }

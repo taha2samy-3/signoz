@@ -38,6 +38,13 @@ type Store interface {
 	ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.CollectorSecret, error)
 	UpdateSecretCiphertext(ctx context.Context, orgID, id valuer.UUID, ciphertext string, updatedAt time.Time) error
 	DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
+
+	CreateNextConfigVersion(ctx context.Context, clusterID valuer.UUID, yamlStr, hash, state, createdBy string, now time.Time) (*collectorfleettypes.CollectorConfigVersion, error)
+	GetLatestConfigVersion(ctx context.Context, clusterID valuer.UUID) (*collectorfleettypes.CollectorConfigVersion, error)
+	GetConfigVersion(ctx context.Context, clusterID valuer.UUID, version int) (*collectorfleettypes.CollectorConfigVersion, error)
+	ListConfigVersions(ctx context.Context, clusterID valuer.UUID) ([]collectorfleettypes.CollectorConfigVersion, error)
+	UpdateConfigVersionStateByHash(ctx context.Context, clusterID valuer.UUID, hash, state string, updatedAt time.Time) error
+	UpdateConfigVersionStateByID(ctx context.Context, id valuer.UUID, state string, updatedAt time.Time) error
 }
 
 type InstanceHeartbeat struct {
@@ -430,4 +437,107 @@ func (s *sqlStore) DeleteSecret(ctx context.Context, orgID, id valuer.UUID) erro
 		return errors.NewNotFoundf(errors.CodeNotFound, "collector secret %q not found", id.StringValue())
 	}
 	return nil
+}
+
+func (s *sqlStore) CreateNextConfigVersion(ctx context.Context, clusterID valuer.UUID, yamlStr, hash, state, createdBy string, now time.Time) (*collectorfleettypes.CollectorConfigVersion, error) {
+	var created *collectorfleettypes.CollectorConfigVersion
+	err := s.sqlstore.RunInTxCtx(ctx, nil, func(txCtx context.Context) error {
+		db := s.sqlstore.BunDBCtx(txCtx)
+		var maxVer int
+		err := db.NewSelect().
+			Model((*collectorfleettypes.CollectorConfigVersion)(nil)).
+			ColumnExpr("COALESCE(MAX(version), 0)").
+			Where("cluster_id = ?", clusterID).
+			Scan(txCtx, &maxVer)
+		if err != nil {
+			return err
+		}
+		ver := &collectorfleettypes.CollectorConfigVersion{
+			Identifiable:  types.Identifiable{ID: valuer.GenerateUUID()},
+			TimeAuditable: types.TimeAuditable{CreatedAt: now, UpdatedAt: now},
+			ClusterID:     clusterID,
+			Version:       maxVer + 1,
+			YAML:          yamlStr,
+			Hash:          hash,
+			State:         state,
+			CreatedBy:     createdBy,
+		}
+		if _, err := db.NewInsert().Model(ver).Exec(txCtx); err != nil {
+			return err
+		}
+		created = ver
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+func (s *sqlStore) GetLatestConfigVersion(ctx context.Context, clusterID valuer.UUID) (*collectorfleettypes.CollectorConfigVersion, error) {
+	ver := new(collectorfleettypes.CollectorConfigVersion)
+	err := s.sqlstore.BunDB().NewSelect().
+		Model(ver).
+		Where("cluster_id = ?", clusterID).
+		OrderExpr("version DESC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		return nil, s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "no config versions found for cluster %q", clusterID.StringValue())
+	}
+	return ver, nil
+}
+
+func (s *sqlStore) GetConfigVersion(ctx context.Context, clusterID valuer.UUID, version int) (*collectorfleettypes.CollectorConfigVersion, error) {
+	ver := new(collectorfleettypes.CollectorConfigVersion)
+	err := s.sqlstore.BunDB().NewSelect().
+		Model(ver).
+		Where("cluster_id = ?", clusterID).
+		Where("version = ?", version).
+		Scan(ctx)
+	if err != nil {
+		return nil, s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "config version %d not found for cluster %q", version, clusterID.StringValue())
+	}
+	return ver, nil
+}
+
+func (s *sqlStore) ListConfigVersions(ctx context.Context, clusterID valuer.UUID) ([]collectorfleettypes.CollectorConfigVersion, error) {
+	var versions []collectorfleettypes.CollectorConfigVersion
+	err := s.sqlstore.BunDB().NewSelect().
+		Model(&versions).
+		Where("cluster_id = ?", clusterID).
+		OrderExpr("version DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return versions, nil
+}
+
+// UpdateConfigVersionStateByHash updates only the newest version row matching hash so
+// restoring an older config does not overwrite the earlier row's historical state.
+func (s *sqlStore) UpdateConfigVersionStateByHash(ctx context.Context, clusterID valuer.UUID, hash, state string, updatedAt time.Time) error {
+	ver := new(collectorfleettypes.CollectorConfigVersion)
+	err := s.sqlstore.BunDB().NewSelect().
+		Model(ver).
+		Column("id").
+		Where("cluster_id = ?", clusterID).
+		Where("hash = ?", hash).
+		OrderExpr("version DESC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		return s.sqlstore.WrapNotFoundErrf(err, errors.CodeNotFound, "config version with hash %q not found", hash)
+	}
+	return s.UpdateConfigVersionStateByID(ctx, ver.ID, state, updatedAt)
+}
+
+func (s *sqlStore) UpdateConfigVersionStateByID(ctx context.Context, id valuer.UUID, state string, updatedAt time.Time) error {
+	_, err := s.sqlstore.BunDB().NewUpdate().
+		Model((*collectorfleettypes.CollectorConfigVersion)(nil)).
+		Set("state = ?", state).
+		Set("updated_at = ?", updatedAt).
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
 }

@@ -198,10 +198,14 @@ func (s *service) PreviewSource(ctx context.Context, orgID valuer.UUID, req *col
 	return &collectorfleettypes.PreviewSourceResponse{Valid: true, YAML: rendered}
 }
 
-func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, rawWindow string) (*collectorfleettypes.SourceStatusResponse, error) {
+func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, rawWindow, rawCluster string) (*collectorfleettypes.SourceStatusResponse, error) {
 	windowLabel, duration, err := collectorfleettypes.ParseStatusWindow(rawWindow)
 	if err != nil {
 		return nil, err
+	}
+	clusterFilter := strings.TrimSpace(rawCluster)
+	if strings.Contains(clusterFilter, "${") {
+		return nil, errors.NewInvalidInputf(errors.CodeInvalidInput, "variable expansion syntax (${...}) is not allowed")
 	}
 	src, _, err := s.store.GetSource(ctx, orgID, id)
 	if err != nil {
@@ -227,23 +231,37 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 
 	startMs := uint64(now.Add(-duration).UnixMilli())
 	endMs := uint64(now.UnixMilli())
-	quotedJob := strconv.Quote(src.Name)
+	selector := "job=" + strconv.Quote(src.Name)
+	if clusterFilter != "" {
+		selector += `,"k8s.cluster.name"=` + strconv.Quote(clusterFilter)
+	}
 
-	targetsByInstance := map[string]*collectorfleettypes.TargetScrapeStatus{}
-	ensureTarget := func(inst string) *collectorfleettypes.TargetScrapeStatus {
+	type targetKey struct {
+		cluster  string
+		instance string
+	}
+	targetsByKey := map[targetKey]*collectorfleettypes.TargetScrapeStatus{}
+	ensureTarget := func(cluster, inst string) *collectorfleettypes.TargetScrapeStatus {
 		if inst == "" {
 			inst = "unknown"
 		}
-		if t, ok := targetsByInstance[inst]; ok {
+		k := targetKey{cluster: cluster, instance: inst}
+		if t, ok := targetsByKey[k]; ok {
 			return t
 		}
-		t := &collectorfleettypes.TargetScrapeStatus{Instance: inst, State: collectorfleettypes.TargetStateNoData}
-		targetsByInstance[inst] = t
+		t := &collectorfleettypes.TargetScrapeStatus{Cluster: cluster, Instance: inst, State: collectorfleettypes.TargetStateNoData}
+		targetsByKey[k] = t
 		return t
+	}
+	clusterLabel := func(labels []*qbtypes.Label) string {
+		if c := labelValue(labels, "k8s.cluster.name"); c != "" {
+			return c
+		}
+		return labelValue(labels, "k8s_cluster_name")
 	}
 
 	var firstErr string
-	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "up{job="+quotedJob+"}"); qerr != nil {
+	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "up{"+selector+"}"); qerr != nil {
 		firstErr = qerr.Error()
 	} else {
 		for _, ts := range series {
@@ -251,7 +269,7 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 			if !ok {
 				continue
 			}
-			t := ensureTarget(labelValue(ts.Labels, "instance"))
+			t := ensureTarget(clusterLabel(ts.Labels), labelValue(ts.Labels, "instance"))
 			isUp := val >= 1
 			t.Up = &isUp
 			if isUp {
@@ -263,33 +281,33 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 		}
 	}
 
-	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "scrape_duration_seconds{job="+quotedJob+"}"); qerr == nil {
+	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "scrape_duration_seconds{"+selector+"}"); qerr == nil {
 		for _, ts := range series {
 			val, tsTime, ok := latestValidPoint(ts)
 			if !ok {
 				continue
 			}
-			t := ensureTarget(labelValue(ts.Labels, "instance"))
+			t := ensureTarget(clusterLabel(ts.Labels), labelValue(ts.Labels, "instance"))
 			v := val
 			t.ScrapeDurationSeconds = &v
 			t.LastScrapeAt = maxTimePtr(t.LastScrapeAt, tsTime)
 		}
 	}
 
-	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "scrape_samples_scraped{job="+quotedJob+"}"); qerr == nil {
+	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "scrape_samples_scraped{"+selector+"}"); qerr == nil {
 		for _, ts := range series {
 			val, tsTime, ok := latestValidPoint(ts)
 			if !ok {
 				continue
 			}
-			t := ensureTarget(labelValue(ts.Labels, "instance"))
+			t := ensureTarget(clusterLabel(ts.Labels), labelValue(ts.Labels, "instance"))
 			v := val
 			t.SamplesScraped = &v
 			t.LastScrapeAt = maxTimePtr(t.LastScrapeAt, tsTime)
 		}
 	}
 
-	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "{job="+quotedJob+"}"); qerr == nil {
+	if series, qerr := runPromQuery(ctx, q, orgID, startMs, endMs, "{"+selector+"}"); qerr == nil {
 		for _, ts := range series {
 			name := labelValue(ts.Labels, "__name__")
 			if name == "" || name == "up" || strings.HasPrefix(name, "scrape_") {
@@ -299,6 +317,7 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 			if !ok {
 				continue
 			}
+			c := clusterLabel(ts.Labels)
 			labels := map[string]string{}
 			for _, lbl := range ts.Labels {
 				k := lbl.Key.Name
@@ -313,6 +332,7 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 				labels = nil
 			}
 			resp.SampleMetrics = append(resp.SampleMetrics, collectorfleettypes.SampleMetricPoint{
+				Cluster:   c,
 				Name:      name,
 				Value:     val,
 				Labels:    labels,
@@ -326,14 +346,19 @@ func (s *service) GetSourceStatus(ctx context.Context, orgID, id valuer.UUID, ra
 		firstErr = qerr.Error()
 	}
 
-	// Sort targets deterministically.
-	instances := make([]string, 0, len(targetsByInstance))
-	for inst := range targetsByInstance {
-		instances = append(instances, inst)
+	// Sort targets deterministically by cluster then instance.
+	keys := make([]targetKey, 0, len(targetsByKey))
+	for k := range targetsByKey {
+		keys = append(keys, k)
 	}
-	sort.Strings(instances)
-	for _, inst := range instances {
-		t := *targetsByInstance[inst]
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].cluster != keys[j].cluster {
+			return keys[i].cluster < keys[j].cluster
+		}
+		return keys[i].instance < keys[j].instance
+	})
+	for _, k := range keys {
+		t := *targetsByKey[k]
 		resp.Targets = append(resp.Targets, t)
 		resp.TargetsTotal++
 		if t.State == collectorfleettypes.TargetStateUp {
@@ -419,6 +444,10 @@ func maxTimePtr(cur *time.Time, next time.Time) *time.Time {
 	return cur
 }
 
+func secretMatchesRef(sec collectorfleettypes.CollectorSecret, ref string) bool {
+	return sec.Name == ref || sec.FileName == ref
+}
+
 func (s *service) ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collectorfleettypes.GettableSecret, error) {
 	secrets, err := s.store.ListSecrets(ctx, orgID)
 	if err != nil {
@@ -428,16 +457,28 @@ func (s *service) ListSecrets(ctx context.Context, orgID valuer.UUID) ([]collect
 	if err != nil {
 		return nil, err
 	}
-	usedBy := map[string][]string{}
-	for _, src := range sources {
-		var spec collectorfleettypes.PrometheusSourceSpec
-		if err := json.Unmarshal([]byte(src.Spec), &spec); err == nil && spec.SecretName != "" {
-			usedBy[spec.SecretName] = append(usedBy[spec.SecretName], src.Name)
+	usedByID := make(map[string][]string, len(secrets))
+	for _, sec := range secrets {
+		seen := map[string]struct{}{}
+		for _, src := range sources {
+			var spec collectorfleettypes.PrometheusSourceSpec
+			if err := json.Unmarshal([]byte(src.Spec), &spec); err != nil {
+				continue
+			}
+			for _, ref := range collectorfleettypes.SourceSecretRefs(spec) {
+				if secretMatchesRef(sec, ref) {
+					if _, dup := seen[src.Name]; !dup {
+						seen[src.Name] = struct{}{}
+						usedByID[sec.ID.StringValue()] = append(usedByID[sec.ID.StringValue()], src.Name)
+					}
+					break
+				}
+			}
 		}
 	}
 	out := make([]collectorfleettypes.GettableSecret, len(secrets))
 	for i, sec := range secrets {
-		refs := usedBy[sec.Name]
+		refs := usedByID[sec.ID.StringValue()]
 		if refs == nil {
 			refs = []string{}
 		}
@@ -547,8 +588,14 @@ func (s *service) DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
 	var users []string
 	for _, src := range sources {
 		var spec collectorfleettypes.PrometheusSourceSpec
-		if err := json.Unmarshal([]byte(src.Spec), &spec); err == nil && spec.SecretName == sec.Name {
-			users = append(users, src.Name)
+		if err := json.Unmarshal([]byte(src.Spec), &spec); err != nil {
+			continue
+		}
+		for _, ref := range collectorfleettypes.SourceSecretRefs(spec) {
+			if secretMatchesRef(*sec, ref) {
+				users = append(users, src.Name)
+				break
+			}
 		}
 	}
 	if len(users) > 0 {
@@ -558,7 +605,8 @@ func (s *service) DeleteSecret(ctx context.Context, orgID, id valuer.UUID) error
 }
 
 // FetchClusterSecrets authenticates by cluster bearer token and returns only
-// decrypted UI secrets referenced by enabled sources attached to that cluster.
+// decrypted UI secrets referenced by enabled sources attached to that cluster,
+// including mTLS CA/client cert/key files.
 func (s *service) FetchClusterSecrets(ctx context.Context, authHeader string) (*collectorfleettypes.ClusterSecretBundle, error) {
 	cluster, err := s.AuthenticateBearerToken(ctx, authHeader)
 	if err != nil {
@@ -571,20 +619,36 @@ func (s *service) FetchClusterSecrets(ctx context.Context, authHeader string) (*
 	needed := map[string]struct{}{}
 	for _, src := range sources {
 		var spec collectorfleettypes.PrometheusSourceSpec
-		if err := json.Unmarshal([]byte(src.Spec), &spec); err == nil && spec.SecretName != "" {
-			needed[spec.SecretName] = struct{}{}
+		if err := json.Unmarshal([]byte(src.Spec), &spec); err != nil {
+			continue
+		}
+		for _, ref := range collectorfleettypes.SourceSecretRefs(spec) {
+			needed[ref] = struct{}{}
 		}
 	}
 	bundle := &collectorfleettypes.ClusterSecretBundle{Secrets: map[string]string{}}
 	if len(needed) == 0 {
 		return bundle, nil
 	}
+	orgSecrets, err := s.store.ListSecrets(ctx, cluster.OrgID)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	c := s.cipher
 	s.mu.RUnlock()
-	for name := range needed {
-		sec, err := s.store.GetSecretByName(ctx, cluster.OrgID, name)
-		if err != nil || sec.Kind != collectorfleettypes.SecretKindUI || sec.Ciphertext == "" {
+	for _, sec := range orgSecrets {
+		if sec.Kind != collectorfleettypes.SecretKindUI || sec.Ciphertext == "" {
+			continue
+		}
+		matched := false
+		for ref := range needed {
+			if secretMatchesRef(sec, ref) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
 			continue
 		}
 		plaintext, err := c.Decrypt(sec.Ciphertext)
