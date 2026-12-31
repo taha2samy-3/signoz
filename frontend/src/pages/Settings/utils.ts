@@ -81,11 +81,8 @@ export const getRoutes = (
 		...mySettings(t),
 		...keyboardShortcuts(t),
 		...mcpServerSettings(t),
+		...collectorsSettings(t),
 	);
-
-	if (isAdmin) {
-		settings.push(...collectorsSettings(t));
-	}
 
 	if (isAIAssistantEnabled) {
 		settings.push(...aiConnectorsSettings(t));

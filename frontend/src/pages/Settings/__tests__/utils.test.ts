@@ -98,14 +98,15 @@ describe('getRoutes for an unblocked workspace', () => {
 		},
 	);
 
-	it('shows Collectors only to admins', () => {
-		expect(routeKeys(USER_ROLES.ADMIN as ROLES, false)).toContain(
-			ROUTES.COLLECTORS,
-		);
-		expect(routeKeys(USER_ROLES.EDITOR as ROLES, false)).not.toContain(
-			ROUTES.COLLECTORS,
-		);
-		expect(routeKeys(USER_ROLES.VIEWER as ROLES, false)).not.toContain(
+	it.each([USER_ROLES.ADMIN, USER_ROLES.EDITOR, USER_ROLES.VIEWER])(
+		'shows Collectors to %s in an unblocked workspace',
+		(role) => {
+			expect(routeKeys(role as ROLES, false)).toContain(ROUTES.COLLECTORS);
+		},
+	);
+
+	it('hides Collectors when the workspace is blocked', () => {
+		expect(routeKeys(USER_ROLES.ADMIN as ROLES, true)).not.toContain(
 			ROUTES.COLLECTORS,
 		);
 	});

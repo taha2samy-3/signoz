@@ -8,6 +8,8 @@ import {
 	listSources,
 } from 'api/collectors';
 import cx from 'classnames';
+import { useAppContext } from 'providers/App/App';
+import { USER_ROLES } from 'types/roles';
 
 import ClustersTab from './components/ClustersTab';
 import ProcessingTab from './components/ProcessingTab';
@@ -26,12 +28,18 @@ const TABS: Array<{ key: CollectorsTabKey; label: string }> = [
 ];
 
 function CollectorsPage(): JSX.Element {
+	const { user } = useAppContext();
+	const isAdmin = user.role === USER_ROLES.ADMIN;
 	const [activeTab, setActiveTab] = useState<CollectorsTabKey>('sources');
 	const [clusters, setClusters] = useState<CollectorCluster[]>([]);
 	const [sources, setSources] = useState<CollectorSource[]>([]);
 	const [secrets, setSecrets] = useState<CollectorSecret[]>([]);
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
+
+	const visibleTabs = isAdmin
+		? TABS
+		: TABS.filter((tab) => tab.key !== 'secrets');
 
 	const loadAll = useCallback(async (): Promise<void> => {
 		setLoading(true);
@@ -40,7 +48,7 @@ function CollectorsPage(): JSX.Element {
 			const [clusterList, sourceList, secretList] = await Promise.all([
 				listClusters(),
 				listSources(),
-				listSecrets(),
+				isAdmin ? listSecrets() : Promise.resolve([]),
 			]);
 			setClusters(clusterList ?? []);
 			setSources(sourceList ?? []);
@@ -52,7 +60,13 @@ function CollectorsPage(): JSX.Element {
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [isAdmin]);
+
+	useEffect(() => {
+		if (!isAdmin && activeTab === 'secrets') {
+			setActiveTab('sources');
+		}
+	}, [isAdmin, activeTab]);
 
 	useEffect(() => {
 		void loadAll();
@@ -68,7 +82,7 @@ function CollectorsPage(): JSX.Element {
 			</header>
 
 			<div className={styles.tabs} role="tablist" aria-label="Collector sections">
-				{TABS.map((tab) => (
+				{visibleTabs.map((tab) => (
 					<button
 						key={tab.key}
 						type="button"
@@ -104,7 +118,7 @@ function CollectorsPage(): JSX.Element {
 					{activeTab === 'clusters' && (
 						<ClustersTab clusters={clusters} onChanged={loadAll} />
 					)}
-					{activeTab === 'secrets' && (
+					{activeTab === 'secrets' && isAdmin && (
 						<SecretsTab secrets={secrets} onChanged={loadAll} />
 					)}
 				</>

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from 'tests/test-utils';
 import * as collectorsApi from 'api/collectors';
+import { USER_ROLES } from 'types/roles';
 
 import CollectorsPage from '../index';
 
@@ -132,7 +133,7 @@ describe('CollectorsPage', () => {
 
 	it('manages UI-encrypted secrets without exposing values and disables delete when in use', async () => {
 		mockApi.replaceSecret.mockResolvedValue(sampleSecret);
-		render(<CollectorsPage />);
+		render(<CollectorsPage />, undefined, { role: USER_ROLES.ADMIN });
 
 		fireEvent.click(await screen.findByRole('tab', { name: 'Secrets' }));
 		expect(await screen.findByText('Encrypted')).toBeInTheDocument();
@@ -210,5 +211,13 @@ describe('CollectorsPage', () => {
 		await waitFor(() => {
 			expect(mockApi.restoreClusterVersion).toHaveBeenCalledWith('c1', 1);
 		});
+	});
+
+	it('hides Secrets tab and skips listSecrets for non-admin viewers', async () => {
+		render(<CollectorsPage />, undefined, { role: USER_ROLES.VIEWER });
+
+		expect(await screen.findByText('payments')).toBeInTheDocument();
+		expect(screen.queryByRole('tab', { name: 'Secrets' })).not.toBeInTheDocument();
+		expect(mockApi.listSecrets).not.toHaveBeenCalled();
 	});
 });
